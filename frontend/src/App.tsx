@@ -13,6 +13,9 @@ import Auth from './pages/Auth'
 import { ForgotPassword, ResetPassword } from './pages/PasswordReset'
 import Account from './pages/Account'
 import Legal from './pages/Legal'
+import Maintenance from './pages/Maintenance'
+
+export const MAINTENANCE_MODE = import.meta.env.VITE_MAINTENANCE_MODE !== 'false'
 
 // Admin code is split out so customers never download it
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
@@ -26,6 +29,8 @@ const Orders = lazy(() => import('./pages/admin/Orders'))
 const StoreSettings = lazy(() => import('./pages/admin/StoreSettings'))
 
 export default function App() {
+  if (MAINTENANCE_MODE) return <Maintenance />
+
   return (
     <Suspense fallback={<div className="container-x py-10"><Skeleton className="h-64" /></div>}>
       <Routes>
