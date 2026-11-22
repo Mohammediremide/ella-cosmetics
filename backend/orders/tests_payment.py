@@ -11,7 +11,7 @@ from accounts.models import User
 from catalog.models import Category, Product, StockMovement
 from core.models import StoreSettings
 from orders import services
-from orders.models import Order
+from orders.models import MonthlyRevenueAdjustment, Order
 from orders.whatsapp import build_customer_url, normalize_wa_number
 
 NUMBER = '2348088317529'
@@ -125,10 +125,16 @@ class MonthlyRevenueTests(Base):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Decimal(response.json()['manual_adjustment']), Decimal('5000.00'))
         self.assertEqual(Decimal(response.json()['total']), Decimal('30000.00'))
+        current_month = timezone.localtime().date().replace(day=1)
+        previous_month = (current_month - timedelta(days=1)).replace(day=1)
+        MonthlyRevenueAdjustment.objects.create(month=previous_month, amount=Decimal('2000.00'))
+        overview = self.adm.get('/api/admin/overview/').json()
         self.assertEqual(
-            Decimal(str(self.adm.get('/api/admin/overview/').json()['current_month_sales_total'])),
+            Decimal(str(overview['current_month_sales_total'])),
             Decimal('30000.00'),
         )
+        self.assertEqual(Decimal(str(overview['verified_sales_total'])), Decimal('25000.00'))
+        self.assertEqual(Decimal(str(overview['all_time_sales_total'])), Decimal('32000.00'))
 
     def test_monthly_revenue_adjustment_is_staff_only_and_non_negative(self):
         self.assertEqual(self.ac.get('/api/admin/monthly-revenue/').status_code, 403)

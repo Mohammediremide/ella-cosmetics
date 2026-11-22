@@ -63,7 +63,7 @@ export default function Overview() {
   if (isError) return <ErrorState onRetry={() => refetch()} />
   const cards: [string, string | number, string?][] | undefined = d && [
     ['Total orders', d.total_orders, '/admin/orders'],
-    ['Needs payment verification', d.awaiting_verification, '/admin/payments'], ['Awaiting payment', d.awaiting_payment, '/admin/payments'], ['Processing orders', d.processing, '/admin/orders'], ['Verified sales', naira(d.verified_sales_total)],
+    ['Needs payment verification', d.awaiting_verification, '/admin/payments'], ['Awaiting payment', d.awaiting_payment, '/admin/payments'], ['Processing orders', d.processing, '/admin/orders'], ['Total sales', naira(d.all_time_sales_total)],
     ['Sales this month', naira(d.current_month_sales_total), '/admin/monthly-revenue'],
     ['Total products', d.total_products, '/admin/products'], ['In stock', d.in_stock, '/admin/products?stock_status=in_stock&active=true'], ['Low stock', d.low_stock, '/admin/products?stock_status=low_stock&active=true'], ['Out of stock', d.out_of_stock, '/admin/products?stock_status=out_of_stock&active=true'],
   ]
@@ -76,7 +76,7 @@ export default function Overview() {
           return to ? <Link key={k} to={to} className="card block p-4 hover:border-burgundy">{inner}</Link> : <div key={k} className="card p-4">{inner}</div>
         })}
       </div>
-      <p className="mt-2 text-xs text-muted">“Verified sales” counts confirmed orders. “Sales this month” adds the manual adjustment set under Monthly Revenue; pending orders are not included.</p>
+      <p className="mt-2 text-xs text-muted">Total sales includes confirmed orders and monthly manual adjustments. Sales this month includes only this month’s confirmed orders and adjustment; pending orders are not included.</p>
       <Visits />
       <h2 className="mt-10 text-2xl">Recent orders</h2>
       <div className="card mt-3 divide-y divide-taupe/15">

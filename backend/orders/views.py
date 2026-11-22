@@ -184,6 +184,8 @@ class AdminOverviewView(APIView):
             _stock_threshold=Coalesce('low_stock_threshold', Value(cfg.default_low_stock_threshold))
         ).filter(stock_quantity__gt=F('_stock_threshold')).count()
         paid = Order.objects.filter(payment_status=Order.Payment.VERIFIED).exclude(fulfilment_status=Order.Fulfilment.CANCELLED)
+        verified_sales_total = paid.aggregate(t=Sum('total'))['t'] or Decimal('0.00')
+        all_time_adjustments = MonthlyRevenueAdjustment.objects.aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
         return Response({
             'total_products': active.count(),
             'in_stock': in_stock,
@@ -195,7 +197,8 @@ class AdminOverviewView(APIView):
             'awaiting_verification': Order.objects.filter(payment_status=Order.Payment.SUBMITTED).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).count(),
             'awaiting_payment': Order.objects.filter(payment_status=Order.Payment.AWAITING).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).count(),
             'processing': Order.objects.filter(fulfilment_status=Order.Fulfilment.PROCESSING).count(),
-            'verified_sales_total': paid.aggregate(t=Sum('total'))['t'] or 0,  # only verified payments count as sales
+            'verified_sales_total': verified_sales_total,
+            'all_time_sales_total': verified_sales_total + all_time_adjustments,
             'current_month': monthly_revenue['month'],
             'current_month_verified_sales': monthly_revenue['verified_sales'],
             'current_month_adjustment': monthly_revenue['manual_adjustment'],
