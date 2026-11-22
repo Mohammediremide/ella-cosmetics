@@ -23,6 +23,7 @@ const Customers = lazy(() => import('./pages/admin/Customers'))
 const Slides = lazy(() => import('./pages/admin/Slides'))
 const Payments = lazy(() => import('./pages/admin/Payments'))
 const Orders = lazy(() => import('./pages/admin/Orders'))
+const MonthlyRevenue = lazy(() => import('./pages/admin/MonthlyRevenue'))
 const StoreSettings = lazy(() => import('./pages/admin/StoreSettings'))
 
 export default function App() {
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="slides" element={<Slides />} />
           <Route path="customers" element={<Customers />} />
           <Route path="orders" element={<Orders />} />
+          <Route path="monthly-revenue" element={<MonthlyRevenue />} />
           <Route path="settings" element={<StoreSettings />} />
         </Route>
       </Routes>

@@ -1,8 +1,10 @@
+from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import parse_qs, unquote, urlparse
 
 from django.core.cache import cache
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -87,6 +89,53 @@ class WhatsAppTests(Base):
     def test_no_link_when_number_cleared(self):
         self.adm.patch('/api/admin/settings/', {'whatsapp_number': ''}, format='json')
         self.assertEqual(self.ac.get(f'/api/orders/{self.order.reference}/').json()['whatsapp_url'], '')
+
+
+class MonthlyRevenueTests(Base):
+    def test_monthly_revenue_includes_only_current_month_verified_payments(self):
+        services.set_payment_status(self.order.pk, 'verified', by=self.admin)
+        older_order, _ = services.create_order(
+            user=self.bob,
+            items=[(self.p.id, 1)],
+            customer_name='Bob',
+            customer_phone='08099999999',
+            delivery_method='pickup',
+        )
+        services.set_payment_status(older_order.pk, 'verified', by=self.admin)
+        Order.objects.filter(pk=older_order.pk).update(payment_reviewed_at=timezone.now() - timedelta(days=40))
+
+        monthly = self.adm.get('/api/admin/monthly-revenue/').json()
+        overview = self.adm.get('/api/admin/overview/').json()
+
+        self.assertEqual(Decimal(monthly['verified_sales']), Decimal('25000.00'))
+        self.assertEqual(Decimal(monthly['manual_adjustment']), Decimal('0.00'))
+        self.assertEqual(Decimal(monthly['total']), Decimal('25000.00'))
+        self.assertEqual(Decimal(str(overview['verified_sales_total'])), Decimal('37500.00'))
+        self.assertEqual(Decimal(str(overview['current_month_sales_total'])), Decimal('25000.00'))
+
+    def test_admin_can_add_a_manual_amount_to_monthly_sales(self):
+        services.set_payment_status(self.order.pk, 'verified', by=self.admin)
+
+        response = self.adm.patch(
+            '/api/admin/monthly-revenue/',
+            {'manual_adjustment': '5000.00'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Decimal(response.json()['manual_adjustment']), Decimal('5000.00'))
+        self.assertEqual(Decimal(response.json()['total']), Decimal('30000.00'))
+        self.assertEqual(
+            Decimal(str(self.adm.get('/api/admin/overview/').json()['current_month_sales_total'])),
+            Decimal('30000.00'),
+        )
+
+    def test_monthly_revenue_adjustment_is_staff_only_and_non_negative(self):
+        self.assertEqual(self.ac.get('/api/admin/monthly-revenue/').status_code, 403)
+        self.assertEqual(
+            self.adm.patch('/api/admin/monthly-revenue/', {'manual_adjustment': '-1'}, format='json').status_code,
+            400,
+        )
 
 
 class CustomerSubmitTests(Base):

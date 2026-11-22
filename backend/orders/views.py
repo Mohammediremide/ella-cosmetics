@@ -1,7 +1,10 @@
+from decimal import Decimal
+
+from django.utils import timezone
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
-from rest_framework import generics, mixins, status, viewsets
+from rest_framework import generics, mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -11,7 +14,7 @@ from catalog.models import Product
 from core.models import StoreSettings
 from core.permissions import IsStaffUser
 from . import services
-from .models import Cart, CartItem, Order
+from .models import Cart, CartItem, MonthlyRevenueAdjustment, Order
 from .serializers import AdminOrderSerializer, CheckoutItemSerializer, CheckoutSerializer, OrderSerializer
 
 
@@ -174,6 +177,7 @@ class AdminOverviewView(APIView):
 
     def get(self, request):
         cfg = StoreSettings.load()
+        monthly_revenue = get_monthly_revenue()
         active = Product.objects.filter(is_active=True)
         low = [p for p in active.filter(stock_quantity__gt=0) if p.stock_status(cfg.default_low_stock_threshold) == 'low_stock']
         in_stock = active.annotate(
@@ -192,5 +196,58 @@ class AdminOverviewView(APIView):
             'awaiting_payment': Order.objects.filter(payment_status=Order.Payment.AWAITING).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).count(),
             'processing': Order.objects.filter(fulfilment_status=Order.Fulfilment.PROCESSING).count(),
             'verified_sales_total': paid.aggregate(t=Sum('total'))['t'] or 0,  # only verified payments count as sales
+            'current_month': monthly_revenue['month'],
+            'current_month_verified_sales': monthly_revenue['verified_sales'],
+            'current_month_adjustment': monthly_revenue['manual_adjustment'],
+            'current_month_sales_total': monthly_revenue['total'],
             'recent_orders': AdminOrderSerializer(Order.objects.select_related('user', 'payment_reviewed_by').prefetch_related('items', 'audit')[:5], many=True, context={'cfg': cfg}).data,
         })
+
+
+def get_monthly_revenue():
+    now = timezone.localtime()
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if start.month == 12:
+        end = start.replace(year=start.year + 1, month=1)
+    else:
+        end = start.replace(month=start.month + 1)
+
+    month = start.date()
+    verified_sales = Order.objects.filter(
+        payment_status=Order.Payment.VERIFIED,
+        payment_reviewed_at__gte=start,
+        payment_reviewed_at__lt=end,
+    ).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).aggregate(total=Sum('total'))['total']
+    adjustment = MonthlyRevenueAdjustment.objects.filter(month=month).first()
+    verified_sales = verified_sales or Decimal('0.00')
+    manual_adjustment = adjustment.amount if adjustment else Decimal('0.00')
+    return {
+        'month': month.strftime('%Y-%m'),
+        'verified_sales': verified_sales,
+        'manual_adjustment': manual_adjustment,
+        'total': verified_sales + manual_adjustment,
+    }
+
+
+class MonthlyRevenueAdjustmentSerializer(serializers.Serializer):
+    manual_adjustment = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.00'))
+
+
+class AdminMonthlyRevenueView(APIView):
+    permission_classes = [IsStaffUser]
+
+    def get(self, request):
+        return Response(get_monthly_revenue())
+
+    def patch(self, request):
+        serializer = MonthlyRevenueAdjustmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        month = timezone.localtime().date().replace(day=1)
+        MonthlyRevenueAdjustment.objects.update_or_create(
+            month=month,
+            defaults={
+                'amount': serializer.validated_data['manual_adjustment'],
+                'updated_by': request.user,
+            },
+        )
+        return Response(get_monthly_revenue())

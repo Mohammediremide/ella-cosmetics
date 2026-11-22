@@ -65,6 +65,7 @@ urlpatterns = [
     path('api/checkout/', ords.CheckoutView.as_view()),
     path('api/', include(r.urls)),
     path('api/admin/overview/', ords.AdminOverviewView.as_view()),
+    path('api/admin/monthly-revenue/', ords.AdminMonthlyRevenueView.as_view()),
     path('api/admin/settings/', core.AdminSettingsView.as_view()),
     path('api/admin/product-images/<int:pk>/', cat.AdminProductImageView.as_view()),
     path('api/admin/', include(ar.urls)),
