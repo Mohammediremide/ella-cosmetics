@@ -14,12 +14,17 @@ from core import analytics, slides
 from orders import views as ords
 
 def health(request):
-    """Liveness + DB check for hosting platforms. Returns no sensitive data."""
+    """Check database readiness for manual diagnostics. Returns no sensitive data."""
     try:
         with connection.cursor() as c:
             c.execute('SELECT 1')
     except Exception:
         return JsonResponse({'status': 'error'}, status=503)
+    return JsonResponse({'status': 'ok'})
+
+
+def liveness(request):
+    """Lightweight process check for hosting platforms; does not wake the database."""
     return JsonResponse({'status': 'ok'})
 
 
@@ -43,6 +48,7 @@ ar.register('customers', acc_admin.AdminCustomerViewSet, basename='admin-custome
 
 urlpatterns = [
     path('django-admin/', admin.site.urls),
+    path('api/liveness/', liveness),
     path('api/health/', health),
     path('api/auth/csrf/', acc.CsrfView.as_view()),
     path('api/auth/register/', acc.RegisterView.as_view()),

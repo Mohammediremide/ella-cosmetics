@@ -1,4 +1,6 @@
 import re
+from unittest import mock
+
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -105,6 +107,12 @@ class SessionTests(TestCase):
     def test_health_endpoint(self):
         r = APIClient().get('/api/health/')
         self.assertEqual((r.status_code, r.json()), (200, {'status': 'ok'}))
+
+    def test_liveness_endpoint_does_not_query_database(self):
+        with mock.patch('config.urls.connection.cursor') as cursor:
+            r = APIClient().get('/api/liveness/')
+        self.assertEqual((r.status_code, r.json()), (200, {'status': 'ok'}))
+        cursor.assert_not_called()
 
     def test_password_hash_never_exposed(self):
         c = APIClient(); c.post('/api/auth/login/', {'email': 'ada@example.com', 'password': PW}, format='json')
