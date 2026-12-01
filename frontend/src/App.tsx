@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { Empty, Skeleton } from './components/ui'
+import Snowfall from './components/Snowfall'
 import Home from './pages/Home'
 import Shop from './pages/Shop'
 import ProductPage from './pages/ProductPage'
@@ -28,9 +29,11 @@ const StoreSettings = lazy(() => import('./pages/admin/StoreSettings'))
 
 export default function App() {
   return (
-    <Suspense fallback={<div className="container-x py-10"><Skeleton className="h-64" /></div>}>
-      <Routes>
-        <Route element={<Layout />}>
+    <>
+      <Snowfall />
+      <Suspense fallback={<div className="container-x py-10"><Skeleton className="h-64" /></div>}>
+        <Routes>
+          <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="shop" element={<Shop />} />
           <Route path="shop/:slug" element={<ProductPage />} />
@@ -45,8 +48,8 @@ export default function App() {
           <Route path="privacy" element={<Legal kind="privacy" />} />
           <Route path="terms" element={<Legal kind="terms" />} />
           <Route path="*" element={<Empty title="Page not found" text="The page you’re looking for doesn’t exist or has moved." action={<Link className="btn-primary" to="/shop">Go to the shop</Link>} />} />
-        </Route>
-        <Route path="admin" element={<AdminLayout />}>
+          </Route>
+          <Route path="admin" element={<AdminLayout />}>
           <Route index element={<Overview />} />
           <Route path="products" element={<Products />} />
           <Route path="sections" element={<Sections />} />
@@ -57,8 +60,9 @@ export default function App() {
           <Route path="orders" element={<Orders />} />
           <Route path="monthly-revenue" element={<MonthlyRevenue />} />
           <Route path="settings" element={<StoreSettings />} />
-        </Route>
-      </Routes>
-    </Suspense>
+          </Route>
+        </Routes>
+      </Suspense>
+    </>
   )
 }

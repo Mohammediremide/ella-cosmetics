@@ -78,7 +78,7 @@ export default function Layout() {
       {s?.announcement && <div className="bg-burgundy px-4 py-2 text-center text-xs tracking-wide text-white">{s.announcement}</div>}
       <div className="christmas-strip" aria-label="Christmas season">
         <span aria-hidden="true">✦</span>
-        <span>Christmas sparkle is here</span>
+        <span>Unwrap the Glow — Christmas at Ella</span>
         <span aria-hidden="true">🎄</span>
         <span>Season of beauty</span>
         <span aria-hidden="true">✦</span>

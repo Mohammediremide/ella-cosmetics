@@ -63,6 +63,31 @@
 
 .christmas-ornaments span:nth-child(2) { color: #c99a47; }
 
+.snowfall {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.snowfall-flake {
+  position: absolute;
+  top: -5vh;
+  color: #d7e8f4;
+  text-shadow: 0 0 5px rgb(255 255 255 / 0.8);
+  animation: snowfall-drift linear infinite;
+}
+
+@keyframes snowfall-drift {
+  from { transform: translate3d(0, -5vh, 0) rotate(0deg); }
+  to { transform: translate3d(35px, 110vh, 0) rotate(300deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+}
+
 /* ---------- Dark theme adjustments ----------
    Brand "burgundy" turns into a light rose for TEXT and BORDERS in dark mode, so filled buttons/badges keep a deep rose fill with white text. */
 :root[data-theme='dark'] .bg-burgundy, :root[data-theme='dark'] .btn-primary { background-color: #8E4158; }

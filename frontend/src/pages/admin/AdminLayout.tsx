@@ -35,7 +35,7 @@ export default function AdminLayout() {
       </aside>
       <div className="flex-1 min-w-0">
         <div className="christmas-strip" aria-label="Christmas season">
-          <span aria-hidden="true">✦</span><span>Christmas sparkle is here</span><span aria-hidden="true">🎄</span><span>Season of beauty</span><span aria-hidden="true">✦</span>
+          <span aria-hidden="true">✦</span><span>Unwrap the Glow — Christmas at Ella</span><span aria-hidden="true">🎄</span><span>Season of beauty</span><span aria-hidden="true">✦</span>
         </div>
         <header className="flex h-14 items-center justify-between border-b border-taupe/20 bg-surface px-4">
           <div className="flex items-center gap-3">
