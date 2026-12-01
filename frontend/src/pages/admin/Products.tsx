@@ -18,11 +18,15 @@ const schema = z.object({
   category_id: z.string().min(1, 'Choose a section for this product'), is_featured: z.boolean(), is_new_arrival: z.boolean(), is_upcoming: z.boolean(), is_active: z.boolean(),
 })
 type F = z.infer<typeof schema>
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024
 
 function ProductForm({ product, cats, onDone }: { product: Product | null; cats: Category[]; onDone: () => void }) {
   const qc = useQueryClient(), toast = useToast()
   const [err, setErr] = useState<unknown>(null)
   const [current, setCurrent] = useState<Product | null>(product)
+  const [videoFile, setVideoFile] = useState<File | null>(null)
+  const [videoError, setVideoError] = useState('')
+  const [videoUploading, setVideoUploading] = useState(false)
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<F>({
     resolver: zodResolver(schema) as any,
     defaultValues: { name: product?.name ?? '', description: product?.description ?? '', price: product ? Number(product.price) : ('' as any), stock_quantity: product?.stock_quantity ?? 0,
@@ -51,6 +55,32 @@ function ProductForm({ product, cats, onDone }: { product: Product | null; cats:
     try { await api(`/admin/product-images/${id}/`, { method: 'PATCH', form }); await reload(); toast('Image replaced') } catch (e) { toast(e instanceof ApiError ? (fieldError(e, 'image') ?? e.message) : 'Replace failed', 'error') }
   }
   const delImg = async (id: number) => { await api(`/admin/product-images/${id}/`, { method: 'DELETE' }); await reload(); toast('Image removed') }
+  const uploadHomepageVideo = async () => {
+    if (!current || !videoFile) return
+    setVideoError('')
+    if (videoFile.size > MAX_VIDEO_BYTES) {
+      setVideoError('Video must be 30 MB or smaller.')
+      return
+    }
+    const form = new FormData()
+    form.append('video', videoFile)
+    form.append('title', current.name)
+    form.append('button_label', 'Shop now')
+    form.append('link_url', `/shop/${current.slug}`)
+    setVideoUploading(true)
+    try {
+      await api('/admin/slides/', { method: 'POST', form })
+      qc.invalidateQueries({ queryKey: ['admin', 'slides'] })
+      qc.invalidateQueries({ queryKey: ['slides'] })
+      setVideoFile(null)
+      toast('Video added to the homepage slideshow')
+    } catch (e) {
+      setVideoError(e instanceof ApiError ? (fieldError(e, 'video') ?? e.message) : 'Upload failed. Check your connection and try again.')
+      toast('Could not add video to the homepage slideshow', 'error')
+    } finally {
+      setVideoUploading(false)
+    }
+  }
   const fe = (n: string, m?: string) => m ?? fieldError(err, n)
 
   return (
@@ -86,6 +116,25 @@ function ProductForm({ product, cats, onDone }: { product: Product | null; cats:
               <Upload size={18} aria-hidden /> Add<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} /></label>
           </div>)}
         <p className="mt-2 text-xs text-muted">JPEG, PNG or WebP, up to 5 MB.</p>
+      </div>
+      <div>
+        <p className="label">Homepage video (optional)</p>
+        {!current ? <p className="text-sm text-muted">Save the product first, then optionally add a video to the homepage slideshow.</p> : (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="btn-outline cursor-pointer">
+                <Upload size={16} aria-hidden /> {videoFile ? 'Change video' : 'Choose video'}
+                <input aria-label="Choose homepage video" type="file" accept="video/mp4,video/webm" className="sr-only" disabled={videoUploading}
+                  onChange={(e) => { setVideoFile(e.target.files?.[0] ?? null); setVideoError(''); e.target.value = '' }} />
+              </label>
+              {videoFile && <button type="button" className="btn-outline" onClick={uploadHomepageVideo} disabled={videoUploading}>
+                {videoUploading ? 'Uploading…' : 'Add video to homepage'}
+              </button>}
+            </div>
+            {videoFile && <p className="text-xs text-muted">{videoFile.name} · {(videoFile.size / 1048576).toFixed(1)} MB</p>}
+            {videoError && <p className="field-error" role="alert">{videoError}</p>}
+            <p className="text-xs text-muted">MP4 or WebM, up to 30 MB. This is separate from product photos; uploading a video adds a new homepage slide linking to this product.</p>
+          </div>)}
       </div>
       <div className="flex justify-end gap-3 pt-2"><button type="button" className="btn-ghost" onClick={onDone}>Close</button><button className="btn-primary" disabled={isSubmitting || sections.length === 0}>{isSubmitting ? 'Saving…' : 'Save product'}</button></div>
     </form>
