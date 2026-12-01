@@ -31,6 +31,37 @@
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
+.christmas-strip {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 22px);
+  overflow: hidden;
+  background: linear-gradient(90deg, #5f1f2d, #8f3047 50%, #5f1f2d);
+  color: #fffaf2;
+  font-family: "DM Serif Display", serif;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.christmas-ornaments {
+  position: absolute;
+  right: max(1rem, calc((100vw - 1280px) / 2));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateY(-56px);
+  border-radius: 999px;
+  background: rgb(var(--c-surface) / 0.92);
+  padding: 7px 12px;
+  box-shadow: 0 4px 18px rgba(95, 31, 45, 0.12);
+  font-size: 18px;
+}
+
+.christmas-ornaments span:nth-child(2) { color: #c99a47; }
 
 /* ---------- Dark theme adjustments ----------
    Brand "burgundy" turns into a light rose for TEXT and BORDERS in dark mode, so filled buttons/badges keep a deep rose fill with white text. */

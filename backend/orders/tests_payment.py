@@ -136,6 +136,25 @@ class MonthlyRevenueTests(Base):
         self.assertEqual(Decimal(str(overview['verified_sales_total'])), Decimal('25000.00'))
         self.assertEqual(Decimal(str(overview['all_time_sales_total'])), Decimal('32000.00'))
 
+    def test_admin_can_view_and_adjust_a_previous_month(self):
+        current_month = timezone.localtime().date().replace(day=1)
+        previous_month = (current_month - timedelta(days=1)).replace(day=1)
+        MonthlyRevenueAdjustment.objects.create(month=previous_month, amount=Decimal('2000.00'))
+
+        previous_name = previous_month.strftime('%Y-%m')
+        monthly = self.adm.get('/api/admin/monthly-revenue/', {'month': previous_name}).json()
+        self.assertEqual(monthly['month'], previous_name)
+        self.assertEqual(Decimal(monthly['manual_adjustment']), Decimal('2000.00'))
+
+        response = self.adm.patch(
+            '/api/admin/monthly-revenue/',
+            {'month': previous_name, 'manual_adjustment': '3500.00'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Decimal(response.json()['manual_adjustment']), Decimal('3500.00'))
+        self.assertIn(previous_name, response.json()['available_months'])
+
     def test_monthly_revenue_adjustment_is_staff_only_and_non_negative(self):
         self.assertEqual(self.ac.get('/api/admin/monthly-revenue/').status_code, 403)
         self.assertEqual(

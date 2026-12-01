@@ -30,12 +30,19 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen bg-ivory md:flex">
       <aside className="hidden w-60 shrink-0 border-r border-taupe/20 bg-surface p-4 md:block">
-        <p className="mb-6 px-3 font-serif text-xl text-burgundy">Ella Admin</p>{nav}
+        <p className="mb-6 flex items-center gap-2 px-3 font-serif text-xl text-burgundy"><span aria-hidden="true">🎄</span>Ella Admin<span className="text-sm text-amber-600" aria-hidden="true">✦</span></p>{nav}
         <div className="mt-8 border-t border-taupe/20 pt-4 text-sm"><Link className="block px-3 py-2 hover:text-burgundy" to="/">View storefront</Link><ThemeToggle withLabel className="w-full !justify-start" /><button className="px-3 py-2 hover:text-burgundy" onClick={() => logout()}>Sign out</button></div>
       </aside>
       <div className="flex-1 min-w-0">
-        <header className="flex h-14 items-center justify-between border-b border-taupe/20 bg-surface px-4 md:hidden">
-          <button className="btn-ghost -ml-3 px-3" aria-label="Open admin menu" onClick={() => setOpen(true)}><Menu size={22} /></button><span className="font-serif text-lg text-burgundy">Ella Admin</span><ThemeToggle className="-mr-3" />
+        <div className="christmas-strip" aria-label="Christmas season">
+          <span aria-hidden="true">✦</span><span>Christmas sparkle is here</span><span aria-hidden="true">🎄</span><span>Season of beauty</span><span aria-hidden="true">✦</span>
+        </div>
+        <header className="flex h-14 items-center justify-between border-b border-taupe/20 bg-surface px-4">
+          <div className="flex items-center gap-3">
+            <button className="btn-ghost -ml-3 px-3 md:hidden" aria-label="Open admin menu" onClick={() => setOpen(true)}><Menu size={22} /></button>
+            <span className="font-serif text-lg text-burgundy">Ella Admin <span aria-hidden="true">🎁</span></span>
+          </div>
+          <ThemeToggle className="-mr-3" />
         </header>
         {open && <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Admin menu"><div className="absolute inset-0 bg-charcoal/50" onClick={() => setOpen(false)} />
           <div className="absolute inset-y-0 left-0 w-72 bg-surface p-4"><button className="btn-ghost mb-4 px-3" aria-label="Close menu" onClick={() => setOpen(false)}><X size={22} /></button>{nav}

@@ -10,19 +10,26 @@ interface MonthlyRevenueData {
   verified_sales: string
   manual_adjustment: string
   total: string
+  available_months: string[]
 }
 
 interface RevenueForm {
   manual_adjustment: string
 }
 
+function monthLabel(month: string) {
+  const [year, number] = month.split('-').map(Number)
+  return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(year, number - 1, 1))
+}
+
 export default function MonthlyRevenue() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [saveError, setSaveError] = useState<unknown>(null)
+  const [selectedMonth, setSelectedMonth] = useState('')
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin', 'monthly-revenue'],
-    queryFn: () => api<MonthlyRevenueData>('/admin/monthly-revenue/'),
+    queryKey: ['admin', 'monthly-revenue', selectedMonth],
+    queryFn: () => api<MonthlyRevenueData>(`/admin/monthly-revenue/${selectedMonth ? `?month=${encodeURIComponent(selectedMonth)}` : ''}`),
   })
   const { register, handleSubmit, reset, watch, formState: { isSubmitting, isDirty } } = useForm<RevenueForm>({
     values: data ? { manual_adjustment: data.manual_adjustment } : undefined,
@@ -39,10 +46,12 @@ export default function MonthlyRevenue() {
     try {
       const updated = await api<MonthlyRevenueData>('/admin/monthly-revenue/', {
         method: 'PATCH',
-        body: form,
+        body: { ...form, month: data.month },
       })
       reset({ manual_adjustment: updated.manual_adjustment })
-      queryClient.setQueryData(['admin', 'monthly-revenue'], updated)
+      setSelectedMonth(updated.month)
+      queryClient.setQueryData(['admin', 'monthly-revenue', updated.month], updated)
+      queryClient.invalidateQueries({ queryKey: ['admin', 'monthly-revenue'] })
       queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] })
       toast('Monthly revenue saved')
     } catch (error) {
@@ -53,16 +62,24 @@ export default function MonthlyRevenue() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-4xl">Monthly revenue</h1>
-        <p className="mt-2 text-sm text-muted">Revenue for {data.month}. Verified payments are counted by the date they were confirmed.</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-4xl">Monthly revenue</h1>
+          <p className="mt-2 text-sm text-muted">Revenue for {monthLabel(data.month)}. Verified payments are counted by the date they were confirmed.</p>
+        </div>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium">Month</span>
+          <select className="input min-w-44" value={data.month} onChange={(event) => setSelectedMonth(event.target.value)}>
+            {data.available_months.map((month) => <option key={month} value={month}>{monthLabel(month)}</option>)}
+          </select>
+        </label>
       </div>
       <section className="grid gap-3 sm:grid-cols-3" aria-label="Monthly revenue summary">
         <div className="card p-4"><p className="text-xs text-muted">Verified payments</p><p className="mt-2 font-serif text-2xl">{naira(data.verified_sales)}</p></div>
         <div className="card p-4"><p className="text-xs text-muted">Manual adjustment</p><p className="mt-2 font-serif text-2xl">{naira(data.manual_adjustment)}</p></div>
         <div className="card p-4"><p className="text-xs text-muted">Total this month</p><p className="mt-2 font-serif text-2xl">{naira(data.total)}</p></div>
       </section>
-      <form onSubmit={save} className="card max-w-xl space-y-4 p-5">
+      <form key={data.month} onSubmit={save} className="card max-w-xl space-y-4 p-5">
         <div>
           <h2 className="text-2xl">Edit manual adjustment</h2>
           <p className="mt-1 text-sm text-muted">This amount is added to verified payments for this month. It does not change order records.</p>

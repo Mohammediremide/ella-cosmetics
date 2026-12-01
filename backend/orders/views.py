@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from django.utils import timezone
@@ -207,9 +208,12 @@ class AdminOverviewView(APIView):
         })
 
 
-def get_monthly_revenue():
+def get_monthly_revenue(month=None):
     now = timezone.localtime()
-    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if month is None:
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    else:
+        start = timezone.make_aware(datetime(month.year, month.month, 1), timezone.get_current_timezone())
     if start.month == 12:
         end = start.replace(year=start.year + 1, month=1)
     else:
@@ -224,28 +228,59 @@ def get_monthly_revenue():
     adjustment = MonthlyRevenueAdjustment.objects.filter(month=month).first()
     verified_sales = verified_sales or Decimal('0.00')
     manual_adjustment = adjustment.amount if adjustment else Decimal('0.00')
+
+    month_values = set(MonthlyRevenueAdjustment.objects.values_list('month', flat=True))
+    month_values.update(
+        timezone.localtime(reviewed).date().replace(day=1)
+        for reviewed in Order.objects.filter(
+            payment_status=Order.Payment.VERIFIED,
+            payment_reviewed_at__isnull=False,
+        ).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).values_list('payment_reviewed_at', flat=True)
+        if timezone.is_aware(reviewed)
+    )
+    month_values.add(now.date().replace(day=1))
+    available_months = sorted(
+        (value.strftime('%Y-%m') for value in month_values),
+        reverse=True,
+    )
     return {
         'month': month.strftime('%Y-%m'),
         'verified_sales': verified_sales,
         'manual_adjustment': manual_adjustment,
         'total': verified_sales + manual_adjustment,
+        'available_months': available_months,
     }
 
 
 class MonthlyRevenueAdjustmentSerializer(serializers.Serializer):
     manual_adjustment = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.00'))
+    month = serializers.CharField(required=False)
 
 
 class AdminMonthlyRevenueView(APIView):
     permission_classes = [IsStaffUser]
 
     def get(self, request):
-        return Response(get_monthly_revenue())
+        month_name = request.query_params.get('month')
+        month = None
+        if month_name:
+            try:
+                month = datetime.strptime(month_name, '%Y-%m').date().replace(day=1)
+            except ValueError:
+                return Response({'month': ['Use the YYYY-MM format.']}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(get_monthly_revenue(month))
 
     def patch(self, request):
         serializer = MonthlyRevenueAdjustmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        month = timezone.localtime().date().replace(day=1)
+        month_name = serializer.validated_data.get('month')
+        if month_name:
+            try:
+                month = datetime.strptime(month_name, '%Y-%m').date().replace(day=1)
+            except ValueError:
+                return Response({'month': ['Use the YYYY-MM format.']}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            month = timezone.localtime().date().replace(day=1)
         MonthlyRevenueAdjustment.objects.update_or_create(
             month=month,
             defaults={
@@ -253,4 +288,4 @@ class AdminMonthlyRevenueView(APIView):
                 'updated_by': request.user,
             },
         )
-        return Response(get_monthly_revenue())
+        return Response(get_monthly_revenue(month))

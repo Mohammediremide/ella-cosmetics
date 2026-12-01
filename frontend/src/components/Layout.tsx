@@ -76,6 +76,13 @@ export default function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-3">Skip to content</a>
       {serverDown && <div role="alert" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">The store is waking up or can’t be reached right now. This can take up to a minute after a quiet period, and the page will update by itself.</div>}
       {s?.announcement && <div className="bg-burgundy px-4 py-2 text-center text-xs tracking-wide text-white">{s.announcement}</div>}
+      <div className="christmas-strip" aria-label="Christmas season">
+        <span aria-hidden="true">✦</span>
+        <span>Christmas sparkle is here</span>
+        <span aria-hidden="true">🎄</span>
+        <span>Season of beauty</span>
+        <span aria-hidden="true">✦</span>
+      </div>
       <header className="sticky top-0 z-40 border-b border-taupe/20 bg-ivory/95 backdrop-blur">
         <div className="container-x flex h-16 items-center justify-between gap-4">
           <button className="btn-ghost -ml-3 px-3 md:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={22} /></button>

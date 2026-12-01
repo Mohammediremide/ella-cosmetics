@@ -54,7 +54,8 @@ export default function Home() {
       {slidesLoading ? <div className="container-x pt-10"><Skeleton className="aspect-[4/5] sm:aspect-[16/9] lg:aspect-[21/9]" /></div>
         : slides.length > 0 ? <HeroSlideshow slides={slides} />
         : (
-      <section className="container-x grid items-center gap-10 py-12 md:grid-cols-12 md:py-20">
+      <section className="container-x relative grid items-center gap-10 py-12 md:grid-cols-12 md:py-20">
+        <div className="christmas-ornaments" aria-hidden="true"><span>🎄</span><span>✦</span><span>🎁</span></div>
         <div className="md:col-span-6 lg:col-span-5">
           <p className="text-xs font-medium tracking-[0.25em] text-burgundy">YOUR BEAUTY, YOUR WAY</p>
           <h1 className="mt-4 text-5xl leading-[1.05] text-burgundy md:text-6xl lg:text-7xl">Discover your kind of beautiful.</h1>
