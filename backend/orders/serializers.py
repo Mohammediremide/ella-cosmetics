@@ -100,6 +100,7 @@ class CheckoutItemSerializer(serializers.Serializer):
 class AdminOrderItemPaymentSerializer(serializers.Serializer):
     item_id = serializers.IntegerField(required=False)
     delivery_fee = serializers.BooleanField(required=False, default=False)
+    verified = serializers.BooleanField(required=False, default=True)
 
     def validate(self, attrs):
         if ('item_id' in attrs) == attrs['delivery_fee']:

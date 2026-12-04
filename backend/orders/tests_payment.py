@@ -102,7 +102,9 @@ class MonthlyRevenueTests(Base):
             delivery_method='pickup',
         )
         services.set_payment_status(older_order.pk, 'verified', by=self.admin)
-        Order.objects.filter(pk=older_order.pk).update(payment_reviewed_at=timezone.now() - timedelta(days=40))
+        old_reviewed_at = timezone.now() - timedelta(days=40)
+        Order.objects.filter(pk=older_order.pk).update(payment_reviewed_at=old_reviewed_at)
+        older_order.items.update(payment_verified_at=old_reviewed_at)
 
         monthly = self.adm.get('/api/admin/monthly-revenue/').json()
         overview = self.adm.get('/api/admin/overview/').json()
@@ -363,6 +365,45 @@ class AdminReviewTests(Base):
         self.assertTrue(all(item['payment_verified'] for item in completed.json()['items']))
         self.assertIsNotNone(completed.json()['payment_reviewed_at'])
 
+    def test_partial_item_payment_counts_as_sales_and_can_be_undone(self):
+        second = Product.objects.create(name='Face Cream', price=Decimal('5000'), stock_quantity=10,
+                                        category=Category.objects.get(name='Makeup'))
+        order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1), (second.id, 1)], customer_name='Ada Obi',
+            customer_phone='08031234567', delivery_method='pickup',
+        )
+        item = order.items.get(product=self.p)
+        url = f'/api/admin/orders/{order.pk}/item-payment/'
+
+        verified = self.adm.post(url, {'item_id': item.pk}, format='json')
+        self.assertEqual(verified.status_code, 200, verified.content)
+        self.assertEqual(Decimal(self.adm.get('/api/admin/monthly-revenue/').json()['verified_sales']), Decimal('12500.00'))
+        self.assertEqual(Decimal(str(self.adm.get('/api/admin/overview/').json()['verified_sales_total'])), Decimal('12500.00'))
+
+        undone = self.adm.post(url, {'item_id': item.pk, 'verified': False}, format='json')
+        self.assertEqual(undone.status_code, 200, undone.content)
+        self.assertFalse(undone.json()['items'][0]['payment_verified'])
+        self.assertEqual(undone.json()['payment_status'], 'pending_verification')
+        self.assertEqual(Decimal(self.adm.get('/api/admin/monthly-revenue/').json()['verified_sales']), Decimal('0.00'))
+        self.assertEqual(Decimal(str(self.adm.get('/api/admin/overview/').json()['verified_sales_total'])), Decimal('0.00'))
+        audit = order.audit.filter(field='item_payment', new_value='unverified').first()
+        self.assertIsNotNone(audit)
+        self.assertEqual(audit.changed_by, self.admin)
+
+    def test_undoing_full_item_verification_reopens_payment(self):
+        item_id = self.order.items.get().pk
+        url = f'/api/admin/orders/{self.order.pk}/item-payment/'
+        verified = self.adm.post(url, {'item_id': item_id}, format='json')
+        self.assertEqual(verified.json()['payment_status'], 'verified')
+
+        undone = self.adm.post(url, {'item_id': item_id, 'verified': False}, format='json')
+
+        self.assertEqual(undone.status_code, 200, undone.content)
+        self.assertEqual(undone.json()['payment_status'], 'pending_verification')
+        self.assertIsNone(undone.json()['payment_reviewed_at'])
+        self.assertFalse(undone.json()['items'][0]['payment_verified'])
+        self.assertEqual(Decimal(str(self.adm.get('/api/admin/overview/').json()['verified_sales_total'])), Decimal('0.00'))
+
     def test_delivery_fee_is_verified_separately_before_order_is_paid(self):
         self.cfg.delivery_enabled = True
         self.cfg.delivery_fee = Decimal('1500')
@@ -385,6 +426,14 @@ class AdminReviewTests(Base):
         self.assertEqual(fee_response.status_code, 200, fee_response.content)
         self.assertEqual(fee_response.json()['payment_status'], 'verified')
         self.assertTrue(fee_response.json()['delivery_fee_verified'])
+
+        undone_fee = self.adm.post(
+            f'/api/admin/orders/{order.pk}/item-payment/',
+            {'delivery_fee': True, 'verified': False}, format='json',
+        )
+        self.assertEqual(undone_fee.status_code, 200, undone_fee.content)
+        self.assertEqual(undone_fee.json()['payment_status'], 'pending_verification')
+        self.assertFalse(undone_fee.json()['delivery_fee_verified'])
 
     def test_only_staff_can_verify_an_individual_item(self):
         item_id = self.order.items.get().id

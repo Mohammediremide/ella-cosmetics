@@ -15,7 +15,7 @@ from catalog.models import Product
 from core.models import StoreSettings
 from core.permissions import IsStaffUser
 from . import services
-from .models import Cart, CartItem, MonthlyRevenueAdjustment, Order
+from .models import Cart, CartItem, MonthlyRevenueAdjustment, Order, OrderAudit, OrderItem
 from .serializers import AdminOrderItemPaymentSerializer, AdminOrderSerializer, AdminRemoveOrderItemSerializer, CheckoutItemSerializer, CheckoutSerializer, OrderSerializer
 
 
@@ -169,7 +169,8 @@ class AdminOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         serializer.is_valid(raise_exception=True)
         return self._respond(services.set_item_payment_verified(
             pk, by=request.user, item_id=serializer.validated_data.get('item_id'),
-            delivery_fee=serializer.validated_data['delivery_fee']))
+            delivery_fee=serializer.validated_data['delivery_fee'],
+            verified=serializer.validated_data['verified']))
 
     @action(detail=True, methods=['post'], url_path='remove-item')
     def remove_item(self, request, pk=None):
@@ -199,8 +200,7 @@ class AdminOverviewView(APIView):
         in_stock = active.annotate(
             _stock_threshold=Coalesce('low_stock_threshold', Value(cfg.default_low_stock_threshold))
         ).filter(stock_quantity__gt=F('_stock_threshold')).count()
-        paid = Order.objects.filter(payment_status=Order.Payment.VERIFIED).exclude(fulfilment_status=Order.Fulfilment.CANCELLED)
-        verified_sales_total = paid.aggregate(t=Sum('total'))['t'] or Decimal('0.00')
+        verified_sales_total = get_verified_sales_total()
         all_time_adjustments = MonthlyRevenueAdjustment.objects.aggregate(t=Sum('amount'))['t'] or Decimal('0.00')
         return Response({
             'total_products': active.count(),
@@ -223,6 +223,23 @@ class AdminOverviewView(APIView):
         })
 
 
+def get_verified_sales_total(start=None, end=None):
+    items = OrderItem.objects.filter(payment_verified_at__isnull=False).exclude(
+        order__fulfilment_status=Order.Fulfilment.CANCELLED)
+    delivery_fees = Order.objects.filter(
+        delivery_fee__gt=0, delivery_fee_verified_at__isnull=False,
+    ).exclude(fulfilment_status=Order.Fulfilment.CANCELLED)
+    if start is not None:
+        items = items.filter(payment_verified_at__gte=start)
+        delivery_fees = delivery_fees.filter(delivery_fee_verified_at__gte=start)
+    if end is not None:
+        items = items.filter(payment_verified_at__lt=end)
+        delivery_fees = delivery_fees.filter(delivery_fee_verified_at__lt=end)
+    item_total = items.aggregate(total=Sum('line_total'))['total'] or Decimal('0.00')
+    delivery_total = delivery_fees.aggregate(total=Sum('delivery_fee'))['total'] or Decimal('0.00')
+    return item_total + delivery_total
+
+
 def get_monthly_revenue(month=None):
     now = timezone.localtime()
     if month is None:
@@ -235,22 +252,28 @@ def get_monthly_revenue(month=None):
         end = start.replace(month=start.month + 1)
 
     month = start.date()
-    verified_sales = Order.objects.filter(
-        payment_status=Order.Payment.VERIFIED,
-        payment_reviewed_at__gte=start,
-        payment_reviewed_at__lt=end,
-    ).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).aggregate(total=Sum('total'))['total']
+    verified_sales = get_verified_sales_total(start, end)
     adjustment = MonthlyRevenueAdjustment.objects.filter(month=month).first()
-    verified_sales = verified_sales or Decimal('0.00')
     manual_adjustment = adjustment.amount if adjustment else Decimal('0.00')
 
     month_values = set(MonthlyRevenueAdjustment.objects.values_list('month', flat=True))
+    verified_timestamps = list(
+        OrderItem.objects.filter(payment_verified_at__isnull=False)
+        .exclude(order__fulfilment_status=Order.Fulfilment.CANCELLED)
+        .values_list('payment_verified_at', flat=True)
+    )
+    verified_timestamps.extend(
+        Order.objects.filter(delivery_fee_verified_at__isnull=False)
+        .exclude(fulfilment_status=Order.Fulfilment.CANCELLED)
+        .values_list('delivery_fee_verified_at', flat=True)
+    )
+    verified_timestamps.extend(
+        OrderAudit.objects.filter(field__in=['payment', 'item_payment', 'delivery_fee_payment'])
+        .values_list('changed_at', flat=True)
+    )
     month_values.update(
         timezone.localtime(reviewed).date().replace(day=1)
-        for reviewed in Order.objects.filter(
-            payment_status=Order.Payment.VERIFIED,
-            payment_reviewed_at__isnull=False,
-        ).exclude(fulfilment_status=Order.Fulfilment.CANCELLED).values_list('payment_reviewed_at', flat=True)
+        for reviewed in verified_timestamps
         if timezone.is_aware(reviewed)
     )
     month_values.add(now.date().replace(day=1))
