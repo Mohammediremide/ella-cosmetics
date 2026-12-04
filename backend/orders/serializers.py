@@ -107,6 +107,10 @@ class AdminOrderItemPaymentSerializer(serializers.Serializer):
         return attrs
 
 
+class AdminRemoveOrderItemSerializer(serializers.Serializer):
+    item_id = serializers.IntegerField(min_value=1)
+
+
 class CheckoutSerializer(serializers.Serializer):
     customer_name = serializers.CharField(max_length=120)
     customer_phone = serializers.RegexField(r'^\+?[0-9\s\-]{7,20}$', error_messages={'invalid': 'Enter a valid phone number.'})

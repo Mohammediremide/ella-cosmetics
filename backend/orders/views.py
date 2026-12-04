@@ -16,7 +16,7 @@ from core.models import StoreSettings
 from core.permissions import IsStaffUser
 from . import services
 from .models import Cart, CartItem, MonthlyRevenueAdjustment, Order
-from .serializers import AdminOrderItemPaymentSerializer, AdminOrderSerializer, CheckoutItemSerializer, CheckoutSerializer, OrderSerializer
+from .serializers import AdminOrderItemPaymentSerializer, AdminOrderSerializer, AdminRemoveOrderItemSerializer, CheckoutItemSerializer, CheckoutSerializer, OrderSerializer
 
 
 def price_lines(pairs):
@@ -170,6 +170,13 @@ class AdminOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         return self._respond(services.set_item_payment_verified(
             pk, by=request.user, item_id=serializer.validated_data.get('item_id'),
             delivery_fee=serializer.validated_data['delivery_fee']))
+
+    @action(detail=True, methods=['post'], url_path='remove-item')
+    def remove_item(self, request, pk=None):
+        serializer = AdminRemoveOrderItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = services.remove_order_item(pk, serializer.validated_data['item_id'], by=request.user)
+        return self._respond(order)
 
     @action(detail=True, methods=['post'], url_path='fulfilment')
     def fulfilment(self, request, pk=None):

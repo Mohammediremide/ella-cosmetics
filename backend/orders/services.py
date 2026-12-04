@@ -165,6 +165,67 @@ def delete_order(order_id, *, by):
         order.delete()
 
 
+def remove_order_item(order_id, item_id, *, by):
+    """Remove one unpaid item, release its reserved stock, and recalculate the order."""
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order_id)
+        if order.fulfilment_status != F.PENDING:
+            _fail('order_locked', 'Items can only be removed from orders that have not been cancelled or processed.')
+        if order.payment_status == Order.Payment.VERIFIED:
+            _fail('payment_verified', 'A paid order item cannot be removed. Handle the refund before changing this order.')
+
+        item = OrderItem.objects.select_for_update().filter(order=order, pk=item_id).first()
+        if item is None:
+            _fail('invalid_item', 'That item does not belong to this order.')
+        if item.payment_verified_at is not None:
+            _fail('payment_verified', 'This item has a verified payment and cannot be removed.')
+        if order.items.count() <= 1:
+            _fail('last_item', 'This is the last item. Delete the whole order instead.')
+
+        product = None
+        if item.product_id:
+            product = Product.objects.select_for_update().filter(pk=item.product_id).first()
+        if product is not None:
+            product.stock_quantity += item.quantity
+            product.save(update_fields=['stock_quantity', 'updated_at'])
+            StockMovement.objects.create(
+                product=product, delta=item.quantity, resulting_quantity=product.stock_quantity,
+                kind=StockMovement.Kind.RELEASED,
+                reason=f'Removed {item.product_name} from order {order.reference}',
+                order=order, created_by=by,
+            )
+
+        now = timezone.now()
+        _audit(order, 'item', item.product_name[:30], 'removed',
+               by, f'Removed {item.product_name} × {item.quantity} ({item.line_total})')
+        order.subtotal -= item.line_total
+        order.total = order.subtotal + order.delivery_fee
+        item.delete()
+
+        all_items_verified = not order.items.filter(payment_verified_at__isnull=True).exists()
+        delivery_fee_verified = order.delivery_fee <= 0 or order.delivery_fee_verified_at is not None
+        if all_items_verified and delivery_fee_verified:
+            _audit(order, 'payment', order.payment_status, Order.Payment.VERIFIED, by,
+                   'All remaining items and delivery fee verified')
+            order.payment_status = Order.Payment.VERIFIED
+            order.payment_reviewed_at, order.payment_reviewed_by = now, by
+            order.payment_rejection_reason = ''
+        elif order.payment_status in (Order.Payment.AWAITING, Order.Payment.REJECTED):
+            has_partial_payment = order.items.filter(payment_verified_at__isnull=False).exists() or order.delivery_fee_verified_at is not None
+            if has_partial_payment:
+                _audit(order, 'payment', order.payment_status, Order.Payment.SUBMITTED, by, 'Partial payment remains after item removal')
+                order.payment_status = Order.Payment.SUBMITTED
+            elif order.payment_status == Order.Payment.REJECTED:
+                _audit(order, 'payment', order.payment_status, Order.Payment.AWAITING, by, 'Rejected item removed')
+                order.payment_status = Order.Payment.AWAITING
+            order.payment_reviewed_at, order.payment_reviewed_by, order.payment_rejection_reason = None, None, ''
+        order.save(update_fields=[
+            'subtotal', 'total', 'payment_status', 'payment_reviewed_at', 'payment_reviewed_by',
+            'payment_rejection_reason', 'updated_at',
+        ])
+        return order
+
+
 def submit_payment(order_id, *, by):
     """Customer pressed "Done — I've Sent the Receipt". Records the CLAIM only: it never marks the order paid and
     never touches stock. Idempotent: repeated presses change nothing and add no audit rows."""

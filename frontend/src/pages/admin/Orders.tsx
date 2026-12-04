@@ -17,6 +17,7 @@ export default function Orders() {
   const [sel, setSel] = useState<Order | null>(null)
   const [pending, setPending] = useState<Action | null>(null)
   const [del, setDel] = useState<Order | null>(null)
+  const [itemDel, setItemDel] = useState<{ itemId: number; productName: string; lineTotal: string } | null>(null)
   const [dispatchDraft, setDispatchDraft] = useState('')
   const qs = new URLSearchParams({ search, page: String(page), dispatch_requested: String(tab === 'with'), ...(pay && { payment_status: pay }), ...(ful && { fulfilment_status: ful }) })
   const { data, isLoading } = useQuery({ queryKey: ['admin', 'orders', qs.toString()], queryFn: () => api<Page<Order>>(`/admin/orders/?${qs}`) })
@@ -38,6 +39,16 @@ export default function Orders() {
       toast(`Order ${del?.reference} deleted`); setDel(null); setSel(null)
     },
     onError: (e) => toast(e instanceof ApiError ? e.message : 'Order could not be deleted', 'error'),
+  })
+  const removeItem = useMutation({
+    mutationFn: ({ order, itemId }: { order: Order; itemId: number }) =>
+      api<Order>(`/admin/orders/${order.id}/remove-item/`, { method: 'POST', body: { item_id: itemId } }),
+    onSuccess: (o) => {
+      qc.invalidateQueries({ queryKey: ['admin'] }); qc.invalidateQueries({ queryKey: ['products'] }); qc.invalidateQueries({ queryKey: ['orders'] })
+      setSel(o); setItemDel(null)
+      toast(`Item removed from order ${o.reference}`)
+    },
+    onError: (e) => toast(e instanceof ApiError ? e.message : 'Item could not be removed', 'error'),
   })
 
   return (
@@ -106,7 +117,18 @@ export default function Orders() {
               {sel.customer_whatsapp_url && <a className="mt-1 inline-block font-medium text-burgundy underline" href={sel.customer_whatsapp_url} target="_blank" rel="noreferrer">Chat with customer on WhatsApp</a>}
             </section>
             <section className="card mt-5 p-4 text-sm"><p className="mb-2 text-xs uppercase tracking-wider text-muted">Items at time of purchase</p>
-              {sel.items.map((i) => <div key={i.id} className="flex justify-between py-1"><span>{i.product_name} × {i.quantity} <span className="text-muted">@ {naira(i.unit_price)}</span></span><span>{naira(i.line_total)}</span></div>)}
+              {sel.items.map((i) => <div key={i.id} className="flex items-center justify-between gap-2 py-1">
+                <span>{i.product_name} × {i.quantity} <span className="text-muted">@ {naira(i.unit_price)}</span></span>
+                <span className="flex items-center gap-2">{naira(i.line_total)}
+                  {sel.items.length > 1 && <button className="btn-ghost px-2 py-1 text-xs text-red-700"
+                    aria-label={`Remove ${i.product_name} from order`}
+                    disabled={removeItem.isPending || sel.fulfilment_status !== 'pending' || sel.payment_status === 'verified' || i.payment_verified}
+                    title={i.payment_verified ? 'An item with verified payment cannot be removed' : undefined}
+                    onClick={() => setItemDel({ itemId: i.id, productName: i.product_name, lineTotal: i.line_total })}>
+                    {i.payment_verified ? 'Paid' : sel.fulfilment_status !== 'pending' || sel.payment_status === 'verified' ? 'Locked' : 'Remove item'}
+                  </button>}
+                </span>
+              </div>)}
               <div className="mt-2 flex justify-between border-t border-taupe/20 pt-2"><span>Delivery</span><span>{naira(sel.delivery_fee)}</span></div>
               <div className="flex justify-between text-base font-medium"><span>Total</span><span>{naira(sel.total)}</span></div></section>
             <ItemPaymentVerification order={sel} onUpdated={setSel} />
@@ -125,6 +147,15 @@ export default function Orders() {
         <div className="mt-5 flex justify-end gap-3">
           <button className="btn-ghost" disabled={remove.isPending} onClick={() => setDel(null)}>Cancel</button>
           <button className="btn-primary bg-red-700" disabled={remove.isPending} onClick={() => del && remove.mutate(del)}>{remove.isPending ? 'Deleting…' : 'Delete order'}</button>
+        </div>
+      </Modal>
+      <Modal open={!!itemDel} title="Remove this item?" onClose={() => !removeItem.isPending && setItemDel(null)}>
+        <p className="text-sm">Remove {itemDel?.productName} ({naira(itemDel?.lineTotal ?? 0)}) from order {sel?.reference}? Its reserved stock will be returned and the order total updated. Items with verified payments cannot be removed.</p>
+        <div className="mt-5 flex justify-end gap-3">
+          <button className="btn-ghost" disabled={removeItem.isPending} onClick={() => setItemDel(null)}>Cancel</button>
+          <button className="btn-primary bg-red-700" disabled={removeItem.isPending} onClick={() => sel && itemDel && removeItem.mutate({ order: sel, itemId: itemDel.itemId })}>
+            {removeItem.isPending ? 'Removing…' : 'Remove item'}
+          </button>
         </div>
       </Modal>
     </div>

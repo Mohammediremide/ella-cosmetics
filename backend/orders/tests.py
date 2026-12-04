@@ -282,6 +282,70 @@ class OrderIsolationAndAdminTests(TestCase):
         movement = self.p.movements.get(kind='released')
         self.assertEqual((movement.delta, movement.order, movement.reason), (2, None, f'Deleted order {self.order.reference}'))
 
+    def test_admin_can_remove_one_unpaid_item_and_keep_order(self):
+        second = make_product(name='Face Cream', price='5000.00', stock=10)
+        order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1), (second.id, 2)], customer_name='A',
+            customer_phone='08011111111', delivery_method='pickup',
+        )
+        item = order.items.get(product=second)
+        second.refresh_from_db(); self.assertEqual(second.stock_quantity, 8)
+
+        response = self.admin_c.post(
+            f'/api/admin/orders/{order.pk}/remove-item/', {'item_id': item.pk}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(Order.objects.filter(pk=order.pk).exists())
+        self.assertEqual((Decimal(response.json()['subtotal']), Decimal(response.json()['total'])),
+                         (Decimal('12500.00'), Decimal('12500.00')))
+        self.assertEqual([row['product_name'] for row in response.json()['items']], [self.p.name])
+        second.refresh_from_db(); self.assertEqual(second.stock_quantity, 10)
+        movement = second.movements.get(kind='released')
+        self.assertEqual((movement.delta, movement.order_id, movement.created_by), (2, order.pk, self.admin))
+        self.assertEqual(order.audit.filter(field='item', new_value='removed').count(), 1)
+
+    def test_removing_last_or_paid_item_is_rejected(self):
+        item_id = self.order.items.get().pk
+        last_item = self.admin_c.post(
+            f'/api/admin/orders/{self.order.pk}/remove-item/', {'item_id': item_id}, format='json',
+        )
+        self.assertEqual(last_item.status_code, 400)
+        self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
+
+        second = make_product(name='Face Cream', price='5000.00', stock=10)
+        multi_order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1), (second.id, 1)], customer_name='A',
+            customer_phone='08011111111', delivery_method='pickup',
+        )
+        paid_item = multi_order.items.get(product=self.p)
+        services.set_item_payment_verified(multi_order.pk, by=self.admin, item_id=paid_item.pk)
+        url = f'/api/admin/orders/{multi_order.pk}/remove-item/'
+        self.assertEqual(self.alice_c.post(url, {'item_id': paid_item.pk}, format='json').status_code, 403)
+        response = self.admin_c.post(
+            url, {'item_id': paid_item.pk}, format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(multi_order.items.filter(pk=paid_item.pk).exists())
+
+    def test_removing_last_unpaid_item_can_finish_partial_payment(self):
+        second = make_product(name='Face Cream', price='5000.00', stock=10)
+        order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1), (second.id, 1)], customer_name='A',
+            customer_phone='08011111111', delivery_method='pickup',
+        )
+        paid_item = order.items.get(product=self.p)
+        unpaid_item = order.items.get(product=second)
+        services.set_item_payment_verified(order.pk, by=self.admin, item_id=paid_item.pk)
+
+        response = self.admin_c.post(
+            f'/api/admin/orders/{order.pk}/remove-item/', {'item_id': unpaid_item.pk}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['payment_status'], Order.Payment.VERIFIED)
+        self.assertEqual(Decimal(response.json()['total']), Decimal('12500.00'))
+
     def test_order_delete_is_staff_only_and_protects_paid_orders(self):
         url = f'/api/admin/orders/{self.order.pk}/'
         self.assertEqual(self.alice_c.delete(url).status_code, 403)
