@@ -15,6 +15,11 @@ class OrderItemSerializer(serializers.ModelSerializer):
         return item.payment_verified_at is not None
 
 
+class AdminOrderItemSerializer(OrderItemSerializer):
+    class Meta(OrderItemSerializer.Meta):
+        fields = OrderItemSerializer.Meta.fields + ['payment_verified_at']
+
+
 def payment_state(o):
     """(key, label) shown to people. Payment and fulfilment stay separate fields; only an unpaid CANCELLED order reads 'Cancelled'."""
     if o.fulfilment_status == Order.Fulfilment.CANCELLED and o.payment_status != Order.Payment.VERIFIED:
@@ -69,14 +74,17 @@ class OrderSerializer(serializers.ModelSerializer):
 
 
 class AdminOrderSerializer(OrderSerializer):
+    items = AdminOrderItemSerializer(many=True, read_only=True)
     customer_email = serializers.EmailField(source='user.email', read_only=True)
     payment_reviewed_by = serializers.SerializerMethodField()
     customer_whatsapp_url = serializers.SerializerMethodField()
     item_count = serializers.SerializerMethodField()
     audit = serializers.SerializerMethodField()
+    delivery_fee_verified_at = serializers.DateTimeField(read_only=True)
 
     class Meta(OrderSerializer.Meta):
-        fields = OrderSerializer.Meta.fields + ['id', 'customer_email', 'payment_reviewed_by', 'customer_whatsapp_url', 'item_count', 'audit']
+        fields = OrderSerializer.Meta.fields + ['id', 'customer_email', 'payment_reviewed_by', 'customer_whatsapp_url',
+                                                'item_count', 'audit', 'delivery_fee_verified_at']
 
     def get_payment_reviewed_by(self, o):
         return o.payment_reviewed_by.email if o.payment_reviewed_by else None

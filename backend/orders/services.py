@@ -121,6 +121,12 @@ def _audit(order, field, old, new, by, note=''):
     OrderAudit.objects.create(order=order, field=field, old_value=old, new_value=new, changed_by=by, note=note)
 
 
+def _check_partial_payment_undo_window(order, verified_at):
+    if (order.payment_status != Order.Payment.VERIFIED
+            and verified_at + timedelta(hours=24) <= timezone.now()):
+        _fail('undo_window_expired', 'Undo is only available for 24 hours while the order is partially verified.')
+
+
 def _expirable(order, now):
     return (order.payment_status in (Order.Payment.AWAITING, Order.Payment.REJECTED) and order.fulfilment_status == F.PENDING
             and order.expires_at is not None and order.expires_at < now)
@@ -305,6 +311,7 @@ def set_item_payment_verified(order_id, *, by, item_id=None, delivery_fee=False,
                 _audit(order, 'delivery_fee_payment', 'pending', 'verified', by, f'Verified {order.delivery_fee}')
                 changed = True
             elif not verified and order.delivery_fee_verified_at is not None:
+                _check_partial_payment_undo_window(order, order.delivery_fee_verified_at)
                 order.delivery_fee_verified_at, order.delivery_fee_verified_by = None, None
                 _audit(order, 'delivery_fee_payment', 'verified', 'unverified', by, f'Undid verification of {order.delivery_fee}')
                 changed = True
@@ -318,6 +325,7 @@ def set_item_payment_verified(order_id, *, by, item_id=None, delivery_fee=False,
                 _audit(order, 'item_payment', 'pending', 'verified', by, item.product_name[:200])
                 changed = True
             elif not verified and item.payment_verified_at is not None:
+                _check_partial_payment_undo_window(order, item.payment_verified_at)
                 item.payment_verified_at, item.payment_verified_by = None, None
                 item.save(update_fields=['payment_verified_at', 'payment_verified_by'])
                 _audit(order, 'item_payment', 'verified', 'unverified', by, item.product_name[:180])

@@ -11,7 +11,7 @@ from accounts.models import User
 from catalog.models import Category, Product, StockMovement
 from core.models import StoreSettings
 from orders import services
-from orders.models import MonthlyRevenueAdjustment, Order
+from orders.models import MonthlyRevenueAdjustment, Order, OrderItem
 from orders.whatsapp import build_customer_url, normalize_wa_number
 
 NUMBER = '2348088317529'
@@ -395,6 +395,7 @@ class AdminReviewTests(Base):
         url = f'/api/admin/orders/{self.order.pk}/item-payment/'
         verified = self.adm.post(url, {'item_id': item_id}, format='json')
         self.assertEqual(verified.json()['payment_status'], 'verified')
+        OrderItem.objects.filter(pk=item_id).update(payment_verified_at=timezone.now() - timedelta(hours=25))
 
         undone = self.adm.post(url, {'item_id': item_id, 'verified': False}, format='json')
 
@@ -403,6 +404,27 @@ class AdminReviewTests(Base):
         self.assertIsNone(undone.json()['payment_reviewed_at'])
         self.assertFalse(undone.json()['items'][0]['payment_verified'])
         self.assertEqual(Decimal(str(self.adm.get('/api/admin/overview/').json()['verified_sales_total'])), Decimal('0.00'))
+
+    def test_partial_item_undo_expires_after_24_hours(self):
+        second = Product.objects.create(name='Face Cream', price=Decimal('5000'), stock_quantity=10,
+                                        category=Category.objects.get(name='Makeup'))
+        order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1), (second.id, 1)], customer_name='Ada Obi',
+            customer_phone='08031234567', delivery_method='pickup',
+        )
+        item = order.items.get(product=self.p)
+        url = f'/api/admin/orders/{order.pk}/item-payment/'
+        verified = self.adm.post(url, {'item_id': item.pk}, format='json')
+        self.assertEqual(verified.status_code, 200, verified.content)
+        OrderItem.objects.filter(pk=item.pk).update(payment_verified_at=timezone.now() - timedelta(hours=25))
+
+        response = self.adm.post(url, {'item_id': item.pk, 'verified': False}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        item.refresh_from_db()
+        self.assertIsNotNone(item.payment_verified_at)
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.Payment.SUBMITTED)
 
     def test_delivery_fee_is_verified_separately_before_order_is_paid(self):
         self.cfg.delivery_enabled = True
