@@ -54,10 +54,11 @@ class Product(models.Model):
     stock_quantity = models.PositiveIntegerField(default=0)
     low_stock_threshold = models.PositiveIntegerField(null=True, blank=True, help_text='Blank = store default')
     is_featured = models.BooleanField(default=False)
-    is_new_arrival = models.BooleanField(default=False, help_text='Force NEW badge regardless of age')
+    is_new_arrival = models.BooleanField(default=False, help_text='Keep the NEW badge within the 30-day window')
     is_upcoming = models.BooleanField(default=False, help_text='Show in Coming Soon without allowing purchases')
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    new_arrival_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = ProductQuerySet.as_manager()
@@ -90,8 +91,9 @@ class Product(models.Model):
     def is_new(self, days=30):
         days = min(max(days, 0), 30)
         now = timezone.now()
-        within_max_age = self.created_at >= now - timedelta(days=30)
-        within_configured_age = self.created_at >= now - timedelta(days=days)
+        arrival_at = self.new_arrival_at or self.created_at
+        within_max_age = arrival_at >= now - timedelta(days=30)
+        within_configured_age = arrival_at >= now - timedelta(days=days)
         return within_max_age and (self.is_new_arrival or within_configured_age)
 
     def __str__(self):

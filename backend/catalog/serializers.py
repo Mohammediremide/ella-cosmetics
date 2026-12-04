@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from core.models import StoreSettings
 from .models import Category, Product, ProductImage, StockMovement
@@ -170,6 +171,7 @@ class AdminProductSerializer(ProductSerializer):
             StockMovement.objects.create(product=locked, delta=new_qty - locked.stock_quantity, resulting_quantity=new_qty,
                                          kind=StockMovement.Kind.ADJUSTMENT, reason='Edited in product form', created_by=self.context['request'].user)
             locked.stock_quantity = new_qty
+        locked.new_arrival_at = timezone.now()
         locked.save()
         return locked
 

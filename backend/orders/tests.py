@@ -412,7 +412,8 @@ class CatalogAdminTests(TestCase):
         from datetime import timedelta
         from django.utils import timezone
         old = make_product('Old', is_new_arrival=True)
-        Product.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=31))
+        old_date = timezone.now() - timedelta(days=31)
+        Product.objects.filter(pk=old.pk).update(created_at=old_date, new_arrival_at=old_date)
         make_product('Fresh')
         cfg = StoreSettings.load(); cfg.new_arrival_days = 60; cfg.save()
         flags = {p['name']: p['is_new'] for p in APIClient().get('/api/products/').json()['results']}
@@ -420,6 +421,18 @@ class CatalogAdminTests(TestCase):
         new_products = APIClient().get('/api/products/?new=true').json()['results']
         self.assertNotIn('Old', {p['name'] for p in new_products})
         self.assertIn('Fresh', {p['name'] for p in new_products})
+        self.c.post(f'/api/admin/products/{old.pk}/adjust-stock/', {'delta': 1, 'reason': 'Restock'}, format='json')
+        self.assertFalse(APIClient().get(f'/api/products/{old.slug}/').json()['is_new'])
+        edited = self.c.patch(f'/api/admin/products/{old.pk}/', {'description': 'Refreshed details'}, format='json')
+        self.assertTrue(edited.json()['is_new'])
+        self.assertTrue(APIClient().get(f'/api/products/{old.slug}/').json()['is_new'])
+        new_products = APIClient().get('/api/products/?new=true').json()['results']
+        self.assertIn('Old', {p['name'] for p in new_products})
+        Product.objects.filter(pk=old.pk).update(new_arrival_at=timezone.now() - timedelta(days=31))
+        old.refresh_from_db()
+        self.assertFalse(old.is_new(30))
+        new_products = APIClient().get('/api/products/?new=true').json()['results']
+        self.assertNotIn('Old', {p['name'] for p in new_products})
 
     def test_settings_validation(self):
         self.assertEqual(self.c.patch('/api/admin/settings/', {'new_arrival_days': 31}, format='json').status_code, 400)
