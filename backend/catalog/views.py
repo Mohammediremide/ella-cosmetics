@@ -63,8 +63,8 @@ class ProductListView(generics.ListAPIView):
     serializer_class = ProductSerializer
     filterset_class = ProductFilter
     search_fields = ['name', 'description', 'category__name']
-    ordering_fields = ['created_at', 'price']
-    ordering = ['-created_at']
+    ordering_fields = ['new_arrival_at', 'created_at', 'price']
+    ordering = ['-new_arrival_at', '-created_at']
 
     def get_queryset(self):  # inactive products never leak to the storefront
         return Product.objects.sellable().select_related('category').prefetch_related('images')
@@ -88,7 +88,7 @@ class UpcomingProductListView(generics.ListAPIView):
     def get_queryset(self):
         return Product.objects.filter(is_active=True, is_upcoming=True).filter(
             Q(category__isnull=True) | Q(category__is_active=True)
-        ).select_related('category').prefetch_related('images')
+        ).select_related('category').prefetch_related('images').order_by('-new_arrival_at', '-created_at')
 
 
 class CategoryListView(generics.ListAPIView):
@@ -141,7 +141,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
     serializer_class = AdminProductSerializer
     search_fields = ['name']
     filterset_class = ProductFilter
-    queryset = Product.objects.all().select_related('category').prefetch_related('images')
+    queryset = Product.objects.order_by('-new_arrival_at', '-created_at').select_related('category').prefetch_related('images')
 
     def destroy(self, request, *args, **kwargs):
         # Orders keep their snapshots, but archiving is the safer default than hard delete

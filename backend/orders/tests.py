@@ -426,6 +426,8 @@ class CatalogAdminTests(TestCase):
         edited = self.c.patch(f'/api/admin/products/{old.pk}/', {'description': 'Refreshed details'}, format='json')
         self.assertTrue(edited.json()['is_new'])
         self.assertTrue(APIClient().get(f'/api/products/{old.slug}/').json()['is_new'])
+        products = APIClient().get('/api/products/').json()['results']
+        self.assertEqual(products[0]['name'], 'Old')
         new_products = APIClient().get('/api/products/?new=true').json()['results']
         self.assertIn('Old', {p['name'] for p in new_products})
         Product.objects.filter(pk=old.pk).update(new_arrival_at=timezone.now() - timedelta(days=31))
