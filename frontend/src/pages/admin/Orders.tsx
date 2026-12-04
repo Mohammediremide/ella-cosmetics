@@ -6,6 +6,7 @@ import { api, ApiError, naira, when } from '../../lib/api'
 import { useToast } from '../../lib/toast'
 import type { Order, Page } from '../../lib/types'
 import { Action, actionsFor, ConfirmAction } from '../../components/OrderActions'
+import { ItemPaymentVerification } from '../../components/ItemPaymentVerification'
 import { Empty, Modal, Pager, Skeleton, StatusBadge } from '../../components/ui'
 
 export default function Orders() {
@@ -108,6 +109,7 @@ export default function Orders() {
               {sel.items.map((i) => <div key={i.id} className="flex justify-between py-1"><span>{i.product_name} × {i.quantity} <span className="text-muted">@ {naira(i.unit_price)}</span></span><span>{naira(i.line_total)}</span></div>)}
               <div className="mt-2 flex justify-between border-t border-taupe/20 pt-2"><span>Delivery</span><span>{naira(sel.delivery_fee)}</span></div>
               <div className="flex justify-between text-base font-medium"><span>Total</span><span>{naira(sel.total)}</span></div></section>
+            <ItemPaymentVerification order={sel} onUpdated={setSel} />
             <div className="mt-5 flex flex-wrap gap-2">{actions(sel).map((a) => <button key={a.kind + a.status} className={a.danger ? 'btn-outline' : 'btn-primary'} onClick={() => setPending(a)}>{a.label}</button>)}</div>
             {sel.payment_status !== 'verified' && !['dispatched', 'delivered'].includes(sel.fulfilment_status) && (
               <button className="btn-outline mt-5 border-red-300 text-red-700" onClick={() => setDel(sel)}><Trash2 size={16} aria-hidden /> Delete order</button>

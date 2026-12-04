@@ -5,6 +5,7 @@ import { MessageCircle } from 'lucide-react'
 import { api, naira, when } from '../../lib/api'
 import type { Order, Page } from '../../lib/types'
 import { Action, ConfirmAction } from '../../components/OrderActions'
+import { ItemPaymentVerification } from '../../components/ItemPaymentVerification'
 import { usePublicSettings } from '../../components/Layout'
 import { Empty, Pager, Skeleton, StatusBadge } from '../../components/ui'
 
@@ -43,7 +44,7 @@ export default function Payments() {
       <div className="mt-4 space-y-3">
         {isLoading ? <Skeleton className="h-40" /> : !data?.results.length ? <div className="card"><Empty title="Nothing here" text={tab.key === 'pending_verification' ? 'No payments are waiting for verification.' : 'No orders in this list.'} /></div> : data.results.map((o) => {
           const acts = [] as Action[]
-          if (o.payment_status !== 'verified' && o.fulfilment_status !== 'cancelled') acts.push({ kind: 'payment', status: 'verified', label: 'Verify payment', warn: `Only confirm after you have seen exactly ${naira(o.total)} for ${o.reference} in the bank account. The customer will see “Payment Successful”.` })
+          if (o.payment_status !== 'verified' && o.fulfilment_status !== 'cancelled') acts.push({ kind: 'payment', status: 'verified', label: 'Verify all payments', warn: `Only confirm after you have seen the full amount of ${naira(o.total)} for ${o.reference} in the bank account. This verifies every item and the delivery fee. The customer will see “Payment Successful”.` })
           if (['pending_verification', 'awaiting_payment'].includes(o.payment_status) && o.fulfilment_status !== 'cancelled') acts.push({ kind: 'payment', status: 'rejected', label: 'Reject payment', needsReason: true, danger: true, warn: 'The customer will see your reason and be asked to contact you on WhatsApp.' })
           return (
             <article key={o.reference} className="card p-4 sm:p-5">
@@ -59,6 +60,7 @@ export default function Payments() {
                 {o.payment_reviewed_at && <div><dt className="inline text-muted">Reviewed: </dt><dd className="inline">{when(o.payment_reviewed_at)} by {o.payment_reviewed_by}</dd></div>}
                 {o.payment_rejection_reason && <div className="sm:col-span-2"><dt className="inline text-muted">Rejection reason: </dt><dd className="inline">{o.payment_rejection_reason}</dd></div>}
               </dl>
+              <ItemPaymentVerification order={o} />
               <div className="mt-4 flex flex-wrap gap-2">
                 {o.customer_whatsapp_url && <a className="btn-outline" href={o.customer_whatsapp_url} target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden /> Chat with customer</a>}
                 <Link className="btn-ghost" to={`/admin/orders?search=${o.reference}`}>View order</Link>

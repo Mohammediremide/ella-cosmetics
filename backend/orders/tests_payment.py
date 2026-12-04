@@ -331,3 +331,65 @@ class AdminReviewTests(Base):
         self.pay('verified')
         d = self.adm.get('/api/admin/overview/').json()
         self.assertEqual((d['awaiting_verification'], Decimal(str(d['verified_sales_total']))), (0, Decimal('25000.00')))
+
+    def test_admin_can_verify_order_items_separately(self):
+        second = Product.objects.create(name='Face Cream', price=Decimal('5000'), stock_quantity=10,
+                                        category=Category.objects.get(name='Makeup'))
+        order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1), (second.id, 2)], customer_name='Ada Obi',
+            customer_phone='08031234567', delivery_method='pickup',
+        )
+        item_ids = list(order.items.order_by('id').values_list('id', flat=True))
+
+        partial = self.adm.post(
+            f'/api/admin/orders/{order.pk}/item-payment/', {'item_id': item_ids[0]}, format='json',
+        )
+        self.assertEqual(partial.status_code, 200, partial.content)
+        self.assertEqual(partial.json()['payment_status'], 'pending_verification')
+        self.assertEqual([item['payment_verified'] for item in partial.json()['items']], [True, False])
+        self.assertIsNone(partial.json()['payment_reviewed_at'])
+        self.assertEqual(
+            self.adm.post(
+                f'/api/admin/orders/{order.pk}/fulfilment/', {'status': 'processing'}, format='json',
+            ).status_code,
+            400,
+        )
+
+        completed = self.adm.post(
+            f'/api/admin/orders/{order.pk}/item-payment/', {'item_id': item_ids[1]}, format='json',
+        )
+        self.assertEqual(completed.status_code, 200, completed.content)
+        self.assertEqual(completed.json()['payment_status'], 'verified')
+        self.assertTrue(all(item['payment_verified'] for item in completed.json()['items']))
+        self.assertIsNotNone(completed.json()['payment_reviewed_at'])
+
+    def test_delivery_fee_is_verified_separately_before_order_is_paid(self):
+        self.cfg.delivery_enabled = True
+        self.cfg.delivery_fee = Decimal('1500')
+        self.cfg.save()
+        order, _ = services.create_order(
+            user=self.alice, items=[(self.p.id, 1)], customer_name='Ada Obi',
+            customer_phone='08031234567', delivery_method='delivery', delivery_address='1 Test Street',
+        )
+        item_id = order.items.get().id
+        item_response = self.adm.post(
+            f'/api/admin/orders/{order.pk}/item-payment/', {'item_id': item_id}, format='json',
+        )
+        self.assertEqual(item_response.status_code, 200, item_response.content)
+        self.assertEqual(item_response.json()['payment_status'], 'pending_verification')
+        self.assertFalse(item_response.json()['delivery_fee_verified'])
+
+        fee_response = self.adm.post(
+            f'/api/admin/orders/{order.pk}/item-payment/', {'delivery_fee': True}, format='json',
+        )
+        self.assertEqual(fee_response.status_code, 200, fee_response.content)
+        self.assertEqual(fee_response.json()['payment_status'], 'verified')
+        self.assertTrue(fee_response.json()['delivery_fee_verified'])
+
+    def test_only_staff_can_verify_an_individual_item(self):
+        item_id = self.order.items.get().id
+        response = self.ac.post(
+            f'/api/admin/orders/{self.order.pk}/item-payment/', {'item_id': item_id}, format='json',
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.order.items.get().payment_verified_at)

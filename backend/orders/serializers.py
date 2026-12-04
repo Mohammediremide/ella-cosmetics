@@ -5,9 +5,14 @@ from .whatsapp import build_customer_url, build_support_url, build_whatsapp_url
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
+    payment_verified = serializers.SerializerMethodField()
+
     class Meta:
         model = OrderItem
-        fields = ['id', 'product_name', 'unit_price', 'quantity', 'line_total']
+        fields = ['id', 'product_name', 'unit_price', 'quantity', 'line_total', 'payment_verified']
+
+    def get_payment_verified(self, item):
+        return item.payment_verified_at is not None
 
 
 def payment_state(o):
@@ -26,13 +31,14 @@ class OrderSerializer(serializers.ModelSerializer):
     bank = serializers.SerializerMethodField()
     whatsapp_url = serializers.SerializerMethodField()          # send the receipt
     whatsapp_support_url = serializers.SerializerMethodField()  # get help (e.g. rejected payment)
+    delivery_fee_verified = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
         fields = ['reference', 'customer_name', 'customer_phone', 'delivery_method', 'delivery_address', 'dispatch_requested',
                   'dispatch_address', 'dispatch_state', 'dispatch_city', 'dispatch_phone', 'dispatch_instructions',
                   'dispatch_status', 'dispatch_status_display', 'note', 'subtotal',
-                  'delivery_fee', 'total', 'payment_status', 'payment_status_display', 'payment_tone', 'payment_submitted_at',
+                  'delivery_fee', 'delivery_fee_verified', 'total', 'payment_status', 'payment_status_display', 'payment_tone', 'payment_submitted_at',
                   'payment_reviewed_at', 'payment_rejection_reason', 'fulfilment_status', 'fulfilment_status_display',
                   'items', 'bank', 'whatsapp_url', 'whatsapp_support_url', 'created_at', 'expires_at']
 
@@ -45,6 +51,9 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_payment_tone(self, o):
         return payment_state(o)[0]
+
+    def get_delivery_fee_verified(self, o):
+        return o.delivery_fee <= 0 or o.delivery_fee_verified_at is not None
 
     def get_bank(self, o):  # only to the owner (and staff), only while money is still expected
         if o.payment_status == Order.Payment.VERIFIED or o.fulfilment_status == Order.Fulfilment.CANCELLED:
@@ -86,6 +95,16 @@ class AdminOrderSerializer(OrderSerializer):
 class CheckoutItemSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1, max_value=99)
+
+
+class AdminOrderItemPaymentSerializer(serializers.Serializer):
+    item_id = serializers.IntegerField(required=False)
+    delivery_fee = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        if ('item_id' in attrs) == attrs['delivery_fee']:
+            raise serializers.ValidationError('Choose exactly one order item or the delivery fee.')
+        return attrs
 
 
 class CheckoutSerializer(serializers.Serializer):

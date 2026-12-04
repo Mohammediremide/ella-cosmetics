@@ -16,7 +16,7 @@ from core.models import StoreSettings
 from core.permissions import IsStaffUser
 from . import services
 from .models import Cart, CartItem, MonthlyRevenueAdjustment, Order
-from .serializers import AdminOrderSerializer, CheckoutItemSerializer, CheckoutSerializer, OrderSerializer
+from .serializers import AdminOrderItemPaymentSerializer, AdminOrderSerializer, CheckoutItemSerializer, CheckoutSerializer, OrderSerializer
 
 
 def price_lines(pairs):
@@ -162,6 +162,14 @@ class AdminOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
     @action(detail=True, methods=['post'], url_path='payment')
     def payment(self, request, pk=None):
         return self._respond(services.set_payment_status(pk, request.data.get('status'), by=request.user, note=str(request.data.get('note', ''))[:200], reason=str(request.data.get('reason', ''))))
+
+    @action(detail=True, methods=['post'], url_path='item-payment')
+    def item_payment(self, request, pk=None):
+        serializer = AdminOrderItemPaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._respond(services.set_item_payment_verified(
+            pk, by=request.user, item_id=serializer.validated_data.get('item_id'),
+            delivery_fee=serializer.validated_data['delivery_fee']))
 
     @action(detail=True, methods=['post'], url_path='fulfilment')
     def fulfilment(self, request, pk=None):

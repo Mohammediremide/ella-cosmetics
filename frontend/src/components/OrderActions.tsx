@@ -12,7 +12,7 @@ export function actionsFor(o: Order): Action[] {
   const a: Action[] = []
   if (o.fulfilment_status === 'cancelled') return a
   if (o.payment_status !== 'verified')
-    a.push({ kind: 'payment', status: 'verified', label: 'Verify payment', warn: `Only confirm after you have seen exactly ${naira(o.total)} for ${o.reference} in the bank account. The customer will see “Payment Successful”.` })
+    a.push({ kind: 'payment', status: 'verified', label: 'Verify all payments', warn: `Only confirm after you have seen the full amount of ${naira(o.total)} for ${o.reference} in the bank account. This verifies every item and the delivery fee. The customer will see “Payment Successful”.` })
   if (o.payment_status !== 'rejected' && o.payment_status !== 'verified')
     a.push({ kind: 'payment', status: 'rejected', label: 'Reject payment', needsReason: true, danger: true, warn: 'The customer will see your reason and be asked to contact you on WhatsApp.' })
   if (o.payment_status === 'verified' && o.fulfilment_status === 'pending')

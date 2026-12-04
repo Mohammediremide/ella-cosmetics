@@ -202,17 +202,75 @@ def set_payment_status(order_id, new_status, *, by, note='', reason=''):
             raise ValidationError({'reason': ['Keep the reason under 500 characters.']})
         if order.payment_status == new_status and not (new_status == Order.Payment.REJECTED and reason != order.payment_rejection_reason):
             return order
+        old_status = order.payment_status
         _audit(order, 'payment', order.payment_status, new_status, by, reason or note)
         order.payment_status = new_status
         now = timezone.now()
         if new_status in (Order.Payment.VERIFIED, Order.Payment.REJECTED):
             order.payment_reviewed_at, order.payment_reviewed_by = now, by
             order.payment_rejection_reason = reason if new_status == Order.Payment.REJECTED else ''
+            if new_status == Order.Payment.VERIFIED:
+                OrderItem.objects.filter(order=order, payment_verified_at__isnull=True).update(
+                    payment_verified_at=now, payment_verified_by=by)
+                order.delivery_fee_verified_at, order.delivery_fee_verified_by = now, by
         else:  # reset to awaiting/pending: clear the previous decision
             order.payment_reviewed_at, order.payment_reviewed_by, order.payment_rejection_reason = None, None, ''
             if new_status == Order.Payment.SUBMITTED and not order.payment_submitted_at:
                 order.payment_submitted_at = now
-        order.save(update_fields=['payment_status', 'payment_reviewed_at', 'payment_reviewed_by', 'payment_rejection_reason', 'payment_submitted_at', 'updated_at'])
+            if old_status == Order.Payment.VERIFIED:
+                OrderItem.objects.filter(order=order).update(payment_verified_at=None, payment_verified_by=None)
+                order.delivery_fee_verified_at, order.delivery_fee_verified_by = None, None
+        order.save(update_fields=['payment_status', 'payment_reviewed_at', 'payment_reviewed_by', 'payment_rejection_reason',
+                                  'payment_submitted_at', 'delivery_fee_verified_at', 'delivery_fee_verified_by', 'updated_at'])
+        return order
+
+
+def set_item_payment_verified(order_id, *, by, item_id=None, delivery_fee=False):
+    """Verify one item (or the separate delivery charge) without treating the whole order as paid."""
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order_id)
+        if order.fulfilment_status == F.CANCELLED:
+            _fail('order_cancelled', 'Cancelled orders cannot change payment status.')
+        if order.fulfilment_status != F.PENDING:
+            _fail('payment_locked', 'Item payments can no longer be changed once the order is being processed.')
+
+        now = timezone.now()
+        changed = False
+        if delivery_fee:
+            if order.delivery_fee <= 0:
+                _fail('no_delivery_fee', 'This order has no delivery fee to verify.')
+            if order.delivery_fee_verified_at is None:
+                order.delivery_fee_verified_at, order.delivery_fee_verified_by = now, by
+                _audit(order, 'delivery_fee_payment', 'pending', 'verified', by, f'Verified {order.delivery_fee}')
+                changed = True
+        else:
+            item = OrderItem.objects.select_for_update().filter(order=order, pk=item_id).first()
+            if item is None:
+                _fail('invalid_item', 'That item does not belong to this order.')
+            if item.payment_verified_at is None:
+                item.payment_verified_at, item.payment_verified_by = now, by
+                item.save(update_fields=['payment_verified_at', 'payment_verified_by'])
+                _audit(order, 'item_payment', 'pending', 'verified', by, item.product_name[:200])
+                changed = True
+
+        all_items_verified = not order.items.filter(payment_verified_at__isnull=True).exists()
+        delivery_fee_verified = order.delivery_fee <= 0 or order.delivery_fee_verified_at is not None
+        needs_completion = all_items_verified and delivery_fee_verified and order.payment_status != Order.Payment.VERIFIED
+        if needs_completion:
+            _audit(order, 'payment', order.payment_status, Order.Payment.VERIFIED, by, 'All items and delivery fee verified')
+            order.payment_status = Order.Payment.VERIFIED
+            order.payment_reviewed_at, order.payment_reviewed_by = now, by
+            order.payment_rejection_reason = ''
+        elif order.payment_status in (Order.Payment.AWAITING, Order.Payment.REJECTED):
+            _audit(order, 'payment', order.payment_status, Order.Payment.SUBMITTED, by, 'Partial payment verified')
+            order.payment_status = Order.Payment.SUBMITTED
+            order.payment_submitted_at = order.payment_submitted_at or now
+            order.payment_reviewed_at, order.payment_reviewed_by, order.payment_rejection_reason = None, None, ''
+
+        if changed or needs_completion:
+            order.save(update_fields=['payment_status', 'payment_submitted_at', 'payment_reviewed_at', 'payment_reviewed_by',
+                                      'payment_rejection_reason', 'delivery_fee_verified_at', 'delivery_fee_verified_by',
+                                      'updated_at'])
         return order
 
 

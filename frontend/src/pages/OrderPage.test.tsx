@@ -5,10 +5,10 @@ import { jsonResponse, renderAt } from '../test-utils'
 import type { Order } from '../lib/types'
 
 const order = (o: Partial<Order>): Order => ({
-  reference: 'ELLA-ABCD2345', customer_name: 'Ada', customer_phone: '08031234567', delivery_method: 'pickup', delivery_address: '', note: '', subtotal: '25000', delivery_fee: '0', total: '25000.00',
+  reference: 'ELLA-ABCD2345', customer_name: 'Ada', customer_phone: '08031234567', delivery_method: 'pickup', delivery_address: '', note: '', subtotal: '25000', delivery_fee: '0', delivery_fee_verified: true, total: '25000.00',
   dispatch_requested: false, dispatch_address: '', dispatch_state: '', dispatch_city: '', dispatch_phone: '', dispatch_instructions: '', dispatch_status: '', dispatch_status_display: '',
   payment_status: 'awaiting_payment', payment_status_display: 'Awaiting Payment', payment_tone: 'awaiting_payment', payment_submitted_at: null, payment_reviewed_at: null, payment_rejection_reason: '',
-  fulfilment_status: 'pending', fulfilment_status_display: 'Pending', items: [{ id: 1, product_name: 'Lip Tint', unit_price: '12500', quantity: 2, line_total: '25000' }], created_at: '2026-10-26T10:00:00Z',
+  fulfilment_status: 'pending', fulfilment_status_display: 'Pending', items: [{ id: 1, product_name: 'Lip Tint', unit_price: '12500', quantity: 2, line_total: '25000', payment_verified: false }], created_at: '2026-10-26T10:00:00Z',
   bank: { bank_name: 'Test Bank', account_name: 'Ella', account_number: '0123456789' },
   whatsapp_url: 'https://wa.me/2348088317529?text=hi', whatsapp_support_url: 'https://wa.me/2348088317529?text=help', ...o })
 const show = (o: Order) => { vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(o)); return renderAt(<OrderPage />, `/orders/${o.reference}`, '/orders/:reference') }
