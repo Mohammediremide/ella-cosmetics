@@ -100,7 +100,7 @@ function ProductForm({ product, cats, onDone }: { product: Product | null; cats:
         <Field label="Low-stock threshold (blank = store default)" htmlFor="pt"><input id="pt" inputMode="numeric" className="input" {...register('low_stock_threshold')} /></Field>
       </div>
       <div className="flex flex-wrap gap-5 text-sm">
-        {([['is_active', 'Active (visible in store)'], ['is_featured', 'Featured'], ['is_new_arrival', 'Always show NEW badge'], ['is_upcoming', 'Upcoming (Coming Soon; not purchasable)']] as const).map(([k, l]) => <label key={k} className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-burgundy" {...register(k)} /> {l}</label>)}
+        {([['is_active', 'Active (visible in store)'], ['is_featured', 'Featured'], ['is_new_arrival', 'Mark as NEW (maximum 30 days)'], ['is_upcoming', 'Upcoming (Coming Soon; not purchasable)']] as const).map(([k, l]) => <label key={k} className="flex min-h-[44px] items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-burgundy" {...register(k)} /> {l}</label>)}
       </div>
 
       <div>

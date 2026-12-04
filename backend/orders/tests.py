@@ -411,12 +411,18 @@ class CatalogAdminTests(TestCase):
     def test_new_badge_from_real_dates(self):
         from datetime import timedelta
         from django.utils import timezone
-        old = make_product('Old'); Product.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=90))
+        old = make_product('Old', is_new_arrival=True)
+        Product.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=31))
         make_product('Fresh')
+        cfg = StoreSettings.load(); cfg.new_arrival_days = 60; cfg.save()
         flags = {p['name']: p['is_new'] for p in APIClient().get('/api/products/').json()['results']}
         self.assertEqual(flags, {'Old': False, 'Fresh': True})
+        new_products = APIClient().get('/api/products/?new=true').json()['results']
+        self.assertNotIn('Old', {p['name'] for p in new_products})
+        self.assertIn('Fresh', {p['name'] for p in new_products})
 
     def test_settings_validation(self):
+        self.assertEqual(self.c.patch('/api/admin/settings/', {'new_arrival_days': 31}, format='json').status_code, 400)
         r = self.c.patch('/api/admin/settings/', {'account_number': '123'}, format='json')
         self.assertEqual(r.status_code, 400)
         r = self.c.patch('/api/admin/settings/', {'account_number': '0123456789', 'whatsapp_number': '+234 801 234 5678'}, format='json')

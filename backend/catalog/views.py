@@ -49,8 +49,12 @@ class ProductFilter(df.FilterSet):
         return qs.filter(stock_quantity__gt=F('_stock_threshold'))
 
     def filter_new(self, qs, name, value):
-        days = StoreSettings.load().new_arrival_days
-        cond = Q(is_new_arrival=True) | Q(created_at__gte=timezone.now() - timedelta(days=days))
+        now = timezone.now()
+        days = min(max(StoreSettings.load().new_arrival_days, 0), 30)
+        cond = (
+            Q(created_at__gte=now - timedelta(days=days))
+            | Q(is_new_arrival=True, created_at__gte=now - timedelta(days=30))
+        )
         return qs.filter(cond) if value else qs.exclude(cond)
 
 

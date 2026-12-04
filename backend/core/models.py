@@ -1,5 +1,5 @@
 from decimal import Decimal
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -20,7 +20,7 @@ class StoreSettings(models.Model):
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), validators=[MinValueValidator(0)])
     pickup_instructions = models.CharField(max_length=240, blank=True)
     default_low_stock_threshold = models.PositiveIntegerField(default=5)
-    new_arrival_days = models.PositiveIntegerField(default=30)
+    new_arrival_days = models.PositiveIntegerField(default=30, validators=[MaxValueValidator(30)])
     unpaid_order_hours = models.PositiveIntegerField(default=24, validators=[MinValueValidator(1)], help_text='Unpaid orders are cancelled and stock released after this many hours')
     # Owner-provided business information for the legal pages (blank = page shows an "owner to complete" notice)
     legal_business_name = models.CharField(max_length=160, blank=True)

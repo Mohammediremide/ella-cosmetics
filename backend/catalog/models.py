@@ -1,6 +1,6 @@
 from datetime import timedelta
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
@@ -88,7 +88,11 @@ class Product(models.Model):
         return 'in_stock'
 
     def is_new(self, days=30):
-        return self.is_new_arrival or self.created_at >= timezone.now() - timedelta(days=days)
+        days = min(max(days, 0), 30)
+        now = timezone.now()
+        within_max_age = self.created_at >= now - timedelta(days=30)
+        within_configured_age = self.created_at >= now - timedelta(days=days)
+        return within_max_age and (self.is_new_arrival or within_configured_age)
 
     def __str__(self):
         return self.name
