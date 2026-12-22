@@ -82,7 +82,6 @@ export default function Layout() {
         <p className="font-serif text-3xl text-burgundy">{s.store_name}</p>
         <h1 className="mt-6 font-serif text-4xl">We’ll be back soon</h1>
         <p className="mt-3 max-w-md text-muted">Our website is temporarily unavailable while we carry out maintenance. Please check back soon.</p>
-        <Link className="btn-primary mt-8" to="/login?next=/admin">Staff sign in</Link>
       </main>
     )
   }
