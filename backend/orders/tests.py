@@ -354,6 +354,18 @@ class OrderIsolationAndAdminTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
 
+        services.cancel_order(self.order.pk, by=self.admin)
+        stock_after_cancel = self.stock()
+        movement_count = self.p.movements.count()
+        response = self.admin_c.delete(url)
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Order.objects.filter(pk=self.order.pk).exists())
+        self.assertFalse(self.order.items.exists())
+        self.assertFalse(self.order.audit.exists())
+        self.assertEqual(self.stock(), stock_after_cancel)
+        self.assertEqual(self.p.movements.count(), movement_count)
+        self.assertFalse(self.p.movements.filter(order__isnull=False).exists())
+
     def test_expired_orders_release_stock(self):
         from datetime import timedelta
         from django.utils import timezone

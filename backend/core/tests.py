@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from core.models import PageView
+from core.models import PageView, StoreSettings
 
 BROWSER = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1'
 
@@ -154,3 +154,43 @@ class PasswordResetAvailabilityTests(TestCase):
             self.assertIs(c.get('/api/settings/').json()['password_reset_enabled'], False)
         with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend'):
             self.assertIs(c.get('/api/settings/').json()['password_reset_enabled'], True)
+
+
+class MaintenanceModeTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(email='admin@example.com', password='Str0ng-pass!x', name='A', is_staff=True)
+        self.customer = User.objects.create_user(email='customer@example.com', password='Str0ng-pass!x', name='C')
+        self.admin_client = APIClient()
+        self.admin_client.force_login(self.admin)
+
+    def test_locked_store_blocks_public_api_but_keeps_status_and_auth_available(self):
+        settings = StoreSettings.load()
+        settings.maintenance_mode = True
+        settings.save()
+
+        for path in ('/api/products/', '/api/categories/', '/api/cart/'):
+            response = APIClient().get(path)
+            self.assertEqual(response.status_code, 503, path)
+            self.assertEqual(response.json()['error']['code'], 'maintenance_mode')
+
+        settings_response = APIClient().get('/api/settings/')
+        self.assertEqual(settings_response.status_code, 200)
+        self.assertIs(settings_response.json()['maintenance_mode'], True)
+        self.assertEqual(set(settings_response.json()), {'store_name', 'maintenance_mode'})
+        self.assertEqual(APIClient().get('/media/private-product-image.jpg').status_code, 503)
+        self.assertEqual(APIClient().get('/api/auth/me/').status_code, 200)
+        self.assertEqual(self.admin_client.get('/api/admin/settings/').status_code, 200)
+
+    def test_only_staff_can_unlock_and_customer_api_returns_after_unlock(self):
+        settings = StoreSettings.load()
+        settings.maintenance_mode = True
+        settings.save()
+
+        customer_client = APIClient()
+        customer_client.force_login(self.customer)
+        self.assertEqual(customer_client.patch('/api/admin/settings/', {'maintenance_mode': False}, format='json').status_code, 403)
+
+        response = self.admin_client.patch('/api/admin/settings/', {'maintenance_mode': False}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()['maintenance_mode'], False)
+        self.assertEqual(APIClient().get('/api/products/').status_code, 200)

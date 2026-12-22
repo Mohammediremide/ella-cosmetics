@@ -133,7 +133,7 @@ export default function Orders() {
               <div className="flex justify-between text-base font-medium"><span>Total</span><span>{naira(sel.total)}</span></div></section>
             <ItemPaymentVerification order={sel} onUpdated={setSel} />
             <div className="mt-5 flex flex-wrap gap-2">{actions(sel).map((a) => <button key={a.kind + a.status} className={a.danger ? 'btn-outline' : 'btn-primary'} onClick={() => setPending(a)}>{a.label}</button>)}</div>
-            {sel.payment_status !== 'verified' && !['dispatched', 'delivered'].includes(sel.fulfilment_status) && (
+            {(sel.payment_status !== 'verified' || sel.fulfilment_status === 'cancelled') && !['dispatched', 'delivered'].includes(sel.fulfilment_status) && (
               <button className="btn-outline mt-5 border-red-300 text-red-700" onClick={() => setDel(sel)}><Trash2 size={16} aria-hidden /> Delete order</button>
             )}
             {!!sel.audit?.length && <section className="mt-6"><p className="mb-2 text-xs uppercase tracking-wider text-muted">History</p>
@@ -143,7 +143,15 @@ export default function Orders() {
       )}
       <ConfirmAction order={sel} action={pending} onClose={() => setPending(null)} onDone={(o) => { setSel(o); setPending(null) }} />
       <Modal open={!!del} title="Delete order permanently?" onClose={() => !remove.isPending && setDel(null)}>
-        <p className="text-sm">This permanently deletes order {del?.reference} and its history. Any reserved items will be returned to stock. Paid, dispatched, or delivered orders cannot be deleted.</p>
+        <p className="text-sm">
+          This permanently deletes order {del?.reference}, its items, and its order activity history.
+          {del?.payment_status === 'verified' && del.fulfilment_status === 'cancelled'
+            ? ' This order is marked paid but already cancelled; only continue if the payment confirmation was a mistake.'
+            : del?.fulfilment_status === 'cancelled'
+              ? ' The order is already cancelled, so stock will not be changed again.'
+              : ' The order will be cancelled and its reserved stock returned first.'}
+          {' '}Inventory movement records remain in stock history for accurate accounting.
+        </p>
         <div className="mt-5 flex justify-end gap-3">
           <button className="btn-ghost" disabled={remove.isPending} onClick={() => setDel(null)}>Cancel</button>
           <button className="btn-primary bg-red-700" disabled={remove.isPending} onClick={() => del && remove.mutate(del)}>{remove.isPending ? 'Deleting…' : 'Delete order'}</button>

@@ -31,6 +31,8 @@ Open the site at **http://localhost:5173** (not 127.0.0.1: CSRF trusts `FRONTEND
 
 **First-run business setup** (Admin → Settings): bank name / account name / account number, WhatsApp number (defaults to `2348088317529`; any format like `+234 808 831 7529` is normalised), delivery & pickup options, unpaid-order window, legal-page details. Nothing business-specific is in source code.
 
+**Maintenance mode.** Admin → Settings → *Lock website* shows visitors a maintenance notice and blocks customer-facing API access. Staff can still sign in to the admin and use *Unlock website* to reopen the store. The database migration adds the setting with the store left unlocked by default.
+
 ## 2. How the store works
 
 **Sections (categories).** Default sections: Accessories, Fragrance, Makeup. Admin → *Manage Sections*: create, rename, describe, add a cover image, activate/deactivate, reorder, see product counts. Names are unique ignoring case/whitespace. A section with products (even archived) can only be deactivated, never deleted. Deactivated sections and their products disappear from the shop and **cannot be bought** (listings, product page, cart and checkout all enforce this). A new product must be assigned to an active section.
@@ -51,7 +53,7 @@ Payment statuses: Awaiting Payment → Processing — Awaiting Verification → 
 
 **Dark mode.** A sun/moon button in the header (and the mobile menu and admin sidebar) switches between light and dark. First-time visitors get whatever their phone/computer is set to; their choice is remembered on that device. Colours live in `frontend/src/index.css` (`:root` and `:root[data-theme='dark']`).
 
-**Homepage slideshow.** Admin → *Homepage Slideshow*: upload MP4/WebM videos (up to 30 MB, ~10–20 s clips work best) or photos, add an optional headline, sub-text and button, reorder, hide or delete. New slides appear first by default. Videos play muted, one after another; images show for 6 s. Visitors get pause/play, next/previous and dots (and reduced-motion users start paused). With no slides the homepage shows the default Ella Cosmetics banner. Products never appear in the hero. Videos on a live site are stored on Cloudinary (same `CLOUDINARY_URL`); keep clips short because they download to every visitor's phone.
+**Homepage slideshow.** Admin → *Homepage Slideshow*: upload MP4/WebM videos (up to 30 MB, ~10–20 s clips work best) or photos, add an optional headline, sub-text and button, reorder, hide or delete. New slides appear first by default. Videos play muted, one after another; images show for 6 s. Visitors get pause/play, next/previous and dots (and reduced-motion users start paused). Browsers that report Data Saver or a 2G connection start with videos paused and do not load a video until the visitor presses Play. With no slides the homepage shows the default Ella Cosmetics banner. Products never appear in the hero. Videos on a live site are stored on Cloudinary (same `CLOUDINARY_URL`); keep clips short because playback uses mobile data.
 
 **Product images.** No stock photography is bundled. Products and sections without a photo show a branded placeholder. **Upload real photos in Admin → Products (edit a product → Images)** and section covers in **Admin → Manage Sections**. "Featured" on the product form only controls the Featured row on the homepage.
 

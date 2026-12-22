@@ -8,9 +8,9 @@ import { useCart } from '../lib/cart'
 import type { Category, PublicSettings } from '../lib/types'
 import ThemeToggle from './ThemeToggle'
 
-export const usePublicSettings = () => useQuery({ queryKey: ['settings'], staleTime: 60_000, queryFn: () => api<PublicSettings>('/settings/') })
+export const usePublicSettings = () => useQuery({ queryKey: ['settings'], staleTime: 60_000, refetchInterval: 15_000, refetchOnWindowFocus: true, queryFn: () => api<PublicSettings>('/settings/') })
 // Sections come from the backend (active only, in the order the admin chose): nothing is hardcoded here
-export const useCategories = () => useQuery({ queryKey: ['categories'], staleTime: 60_000, queryFn: () => api<Category[]>('/categories/') })
+export const useCategories = (enabled = true) => useQuery({ queryKey: ['categories'], staleTime: 60_000, enabled, queryFn: () => api<Category[]>('/categories/') })
 
 function CategoryMenu({ cats }: { cats: Category[] }) {
   const [open, setOpen] = useState(false)
@@ -48,7 +48,7 @@ export default function Layout() {
     if (serverDown) { wasDown.current = true; const t = setInterval(() => qc.invalidateQueries({ queryKey: ['settings'] }), 8000); return () => clearInterval(t) }
     if (wasDown.current) { wasDown.current = false; qc.invalidateQueries() }
   }, [serverDown, qc])
-  const { data: cats = [] } = useCategories()
+  const { data: cats = [] } = useCategories(settingsQ.isSuccess && !s?.maintenance_mode)
   const { user, logout } = useAuth()
   const { count } = useCart()
   const nav = useNavigate()
@@ -66,10 +66,26 @@ export default function Layout() {
     window.scrollTo({ top: 0 })
     const category = loc.pathname === '/shop' ? new URLSearchParams(loc.search).get('category') : null
     const path = category ? `/shop?category=${category}` : loc.pathname  // search words are never sent
-    if (last.current === path || user?.is_staff) return
+    if (last.current === path || user?.is_staff || s?.maintenance_mode) return
     last.current = path
     api('/analytics/visit/', { method: 'POST', body: { path } }).catch(() => {})
-  }, [loc.pathname, loc.search, user?.is_staff])
+  }, [loc.pathname, loc.search, user?.is_staff, s?.maintenance_mode])
+
+  const authPath = ['/login', '/forgot-password', '/reset-password'].includes(loc.pathname)
+  if (!s && settingsQ.isPending && !authPath) {
+    return <main className="flex min-h-screen items-center justify-center bg-ivory px-6 text-center"><p className="text-sm text-muted">Checking store availability…</p></main>
+  }
+
+  if (s?.maintenance_mode && !authPath) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-ivory px-6 text-center">
+        <p className="font-serif text-3xl text-burgundy">{s.store_name}</p>
+        <h1 className="mt-6 font-serif text-4xl">We’ll be back soon</h1>
+        <p className="mt-3 max-w-md text-muted">Our website is temporarily unavailable while we carry out maintenance. Please check back soon.</p>
+        <Link className="btn-primary mt-8" to="/login?next=/admin">Staff sign in</Link>
+      </main>
+    )
+  }
 
   return (
     <div className="flex min-h-screen flex-col">

@@ -7,16 +7,37 @@ import type { Slide } from '../lib/types'
 const IMAGE_MS = 6000
 const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+type NetworkInformation = EventTarget & { saveData?: boolean; effectiveType?: string }
+const networkConnection = () => typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: NetworkInformation }).connection
+const prefersDataSaver = () => {
+  const connection = networkConnection()
+  return !!connection?.saveData || connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g'
+}
+
 /** Homepage slideshow of admin-uploaded videos/images. Videos are muted (required for autoplay), play once each, then advance. */
 export default function HeroSlideshow({ slides }: { slides: Slide[] }) {
   const [i, setI] = useState(0)
-  const [paused, setPaused] = useState(prefersReducedMotion())  // WCAG: motion must be stoppable; off by default for reduced-motion users
+  const [dataSaver, setDataSaver] = useState(prefersDataSaver)
+  const [paused, setPaused] = useState(() => prefersReducedMotion() || prefersDataSaver())  // WCAG: motion must be stoppable; off by default for reduced-motion users
   const videoRef = useRef<HTMLVideoElement>(null)
   const n = slides.length
   const idx = Math.min(i, n - 1)
   const slide = slides[idx]
+  const deferVideo = dataSaver && paused && slide.media_type === 'video'
   const next = useCallback(() => setI((v) => (v + 1) % n), [n])
   const prev = () => setI((v) => (v - 1 + n) % n)
+
+  useEffect(() => {
+    const connection = networkConnection()
+    if (!connection) return
+    const update = () => {
+      const enabled = prefersDataSaver()
+      setDataSaver(enabled)
+      if (enabled) setPaused(true)
+    }
+    connection.addEventListener('change', update)
+    return () => connection.removeEventListener('change', update)
+  }, [])
 
   // images advance on a timer; videos advance when they finish
   useEffect(() => {
@@ -44,9 +65,15 @@ export default function HeroSlideshow({ slides }: { slides: Slide[] }) {
       <h1 className="sr-only">Ella Cosmetics: discover your kind of beautiful</h1>
       <div className="relative overflow-hidden rounded-brand bg-charcoal">
         <div className="relative aspect-[4/5] sm:aspect-[16/9] lg:aspect-[21/9]" aria-live={paused ? 'polite' : 'off'}>
-          {slide.media_type === 'video' && slide.video ? (
+          {deferVideo ? (
+            slide.image
+              ? <img key={slide.id} src={assetUrl(slide.image)} alt={slide.title || 'Ella Cosmetics'} className="absolute inset-0 h-full w-full object-cover" />
+              : <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-burgundy to-charcoal p-8 text-center text-white">
+                  <p>Video paused to save data. Press Play to watch.</p>
+                </div>
+          ) : slide.media_type === 'video' && slide.video ? (
             <video key={slide.id} ref={videoRef} src={assetUrl(slide.video)} className="absolute inset-0 h-full w-full object-cover animate-[fade_.6s_ease]"
-              muted playsInline preload="auto" autoPlay={!paused} loop={n === 1} onEnded={next} onError={() => n > 1 && next()} aria-label={slide.title || 'Promotional video'} />
+              muted playsInline preload="none" autoPlay={!paused} loop={n === 1} onEnded={next} onError={() => n > 1 && next()} aria-label={slide.title || 'Promotional video'} />
           ) : (
             <img key={slide.id} src={assetUrl(slide.image)} alt={slide.title || 'Ella Cosmetics'} className="absolute inset-0 h-full w-full object-cover animate-[fade_.6s_ease]" />
           )}

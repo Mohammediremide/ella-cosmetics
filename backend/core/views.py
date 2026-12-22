@@ -6,7 +6,7 @@ from orders.whatsapp import normalize_wa_number
 from .models import StoreSettings
 from .permissions import IsStaffUser
 
-PUBLIC_FIELDS = ['store_name', 'announcement', 'contact_email', 'contact_phone', 'instagram_url', 'whatsapp_number',
+PUBLIC_FIELDS = ['store_name', 'announcement', 'maintenance_mode', 'contact_email', 'contact_phone', 'instagram_url', 'whatsapp_number',
                  'currency_symbol', 'delivery_enabled', 'pickup_enabled', 'delivery_fee', 'pickup_instructions',
                  'legal_business_name', 'business_address', 'delivery_terms', 'returns_terms', 'unpaid_order_hours']
 
@@ -45,7 +45,10 @@ class PublicSettingsView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        return Response(PublicSettingsSerializer(StoreSettings.load()).data)
+        store_settings = StoreSettings.load()
+        if store_settings.maintenance_mode:
+            return Response({'store_name': store_settings.store_name, 'maintenance_mode': True})
+        return Response(PublicSettingsSerializer(store_settings).data)
 
 
 class AdminSettingsView(APIView):

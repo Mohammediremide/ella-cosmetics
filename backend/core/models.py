@@ -7,6 +7,7 @@ class StoreSettings(models.Model):
     """Singleton row (pk=1). All business-specific values live here, never in source code."""
     store_name = models.CharField(max_length=80, default='Ella Cosmetics')
     announcement = models.CharField(max_length=160, default='Your beauty essentials, thoughtfully selected.', blank=True)
+    maintenance_mode = models.BooleanField(default=False)
     contact_email = models.EmailField(blank=True)
     contact_phone = models.CharField(max_length=30, blank=True)
     instagram_url = models.URLField(blank=True)

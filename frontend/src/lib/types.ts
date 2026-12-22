@@ -14,7 +14,7 @@ export interface User { id: number; name: string; email: string; phone: string; 
 export interface CartLine { product_id: number; slug: string; name: string; image: string | null; unit_price: string; quantity: number; line_total: string; available: number }
 export interface CartData { items: CartLine[]; subtotal: number | string; adjusted: boolean }
 export interface PublicSettings {
-  store_name: string; announcement: string; contact_email: string; contact_phone: string; instagram_url: string; whatsapp_number: string
+  store_name: string; announcement: string; maintenance_mode: boolean; contact_email: string; contact_phone: string; instagram_url: string; whatsapp_number: string
   currency_symbol: string; delivery_enabled: boolean; pickup_enabled: boolean; delivery_fee: string; pickup_instructions: string
   password_reset_enabled: boolean; legal_business_name: string; business_address: string; delivery_terms: string; returns_terms: string; unpaid_order_hours: number
 }
